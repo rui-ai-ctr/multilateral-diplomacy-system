@@ -173,15 +173,25 @@ const renderCharts = (data) => {
   const domainChart = echarts.init(domainChartRef.value)
   domainChart.setOption({
     backgroundColor: 'transparent',
-    tooltip: { trigger: 'item' },
-    legend: { bottom: 0, textStyle: { color: '#cbd5e1', fontSize: 11 } },
+    tooltip: { trigger: 'item', formatter: '{b}：{c} 项 ({d}%)' },
+    legend: {
+      orient: 'vertical',
+      right: 8,
+      top: 'middle',
+      itemWidth: 10,
+      itemHeight: 10,
+      textStyle: { color: '#cbd5e1', fontSize: 12 }
+    },
     series: [
       {
         type: 'pie',
-        radius: ['42%', '70%'],
-        center: ['50%', '43%'],
+        radius: ['46%', '74%'],
+        center: ['36%', '50%'],
         itemStyle: { borderRadius: 5, borderColor: '#0d213d', borderWidth: 2 },
-        label: { color: '#e2e8f0', fontSize: 11 },
+        label: { show: false },
+        emphasis: {
+          label: { show: true, fontSize: 13, fontWeight: 'bold', color: '#f8fafc' }
+        },
         data: data.by_domain
       }
     ]

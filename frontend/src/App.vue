@@ -94,6 +94,9 @@ const handleLogout = () => {
 .sidebar {
   width: 232px;
   flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
   background: linear-gradient(180deg, #07172e 0%, #0b2447 100%);
   color: #e2e8f0;
   display: flex;
