@@ -1,0 +1,63 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: diplomacy-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-diplomacy_root_2026}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-diplomacy_db}
+      MYSQL_USER: ${MYSQL_USER:-diplomacy_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-diplomacy_pass_2026}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./mysql_data:/var/lib/mysql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: diplomacy-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      MYSQL_HOST: db
+      MYSQL_PORT: 3306
+      MYSQL_USER: ${MYSQL_USER:-diplomacy_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-diplomacy_pass_2026}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-diplomacy_db}
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER:-diplomacy_user}:${MYSQL_PASSWORD:-diplomacy_pass_2026}@db:3306/${MYSQL_DATABASE:-diplomacy_db}?charset=utf8mb4
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-this-to-a-strong-random-secret-key}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-720}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: diplomacy-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
