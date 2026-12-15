@@ -1,0 +1,151 @@
+/* 重置与全局画布 */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg-page);
+  color-scheme: light;
+  scroll-padding-top: calc(var(--mast-height) + 12px);
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  text-autospace: normal;
+  overflow-x: clip;
+  background: var(--bg-page);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+b,
+strong {
+  font-weight: 700;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button:disabled,
+button[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+svg {
+  display: block;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+::selection {
+  background: var(--bg-ink);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-diplomatic);
+  outline-offset: 2px;
+}
+
+/* 等宽数字，沿用正文字体 */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+* {
+  scrollbar-width: thin;
+}
+
+/* ---------- 共用动效：只写起点，终点取元素自身样式 ---------- */
+@keyframes v5-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* 横向条形从零展开到自身宽度 */
+@keyframes v5-bar-grow {
+  from {
+    width: 0;
+  }
+}
+
+@keyframes v5-flash-vermilion {
+  from {
+    background-color: color-mix(in srgb, var(--accent-vermilion) 20%, #fff);
+  }
+}
+
+/* 依次入场：用 --v5-i 指定次序，每级相隔 40 毫秒 */
+.v5-rise {
+  animation: v5-rise 360ms var(--ease-out) calc(var(--v5-i, 0) * 40ms) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}

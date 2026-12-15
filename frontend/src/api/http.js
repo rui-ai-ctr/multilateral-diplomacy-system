@@ -3,7 +3,7 @@ import { ElMessage } from 'element-plus'
 
 const http = axios.create({
   baseURL: '/api',
-  timeout: 30000
+  timeout: 60000
 })
 
 http.interceptors.request.use((config) => {
@@ -19,14 +19,25 @@ http.interceptors.response.use(
   (error) => {
     const status = error.response?.status
     const detail = error.response?.data?.detail || error.message || '请求失败'
+    const cfg = error.config || {}
     if (status === 401) {
       localStorage.removeItem('diplomacy_token')
       localStorage.removeItem('diplomacy_user')
-      if (window.location.pathname !== '/login') {
+      if (!cfg.skipAuthRedirect && window.location.pathname !== '/login') {
+        ElMessage.error('登录已过期，请重新登录')
         window.location.href = '/login'
+      } else if (window.location.pathname === '/login' && !cfg.silent) {
+        ElMessage.error(typeof detail === 'string' ? detail : '用户名或密码错误')
       }
-    } else {
-      ElMessage.error(typeof detail === 'string' ? detail : JSON.stringify(detail))
+    } else if (!cfg.silent) {
+      let msg = detail
+      if (Array.isArray(detail)) {
+        // FastAPI 422 校验错误
+        msg = detail.map((d) => `${(d.loc || []).slice(1).join('.')}: ${d.msg}`).join('；')
+      } else if (typeof detail !== 'string') {
+        msg = JSON.stringify(detail)
+      }
+      ElMessage.error(msg)
     }
     return Promise.reject(error)
   }
