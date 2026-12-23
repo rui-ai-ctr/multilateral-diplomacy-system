@@ -1,23 +1,40 @@
+"""接口的请求与响应模型。枚举取值与数据库 ENUM 一致。"""
 from datetime import date, datetime
 from typing import Literal
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+ConferenceStatus = Literal["planned", "ongoing", "concluded"]
+ConferenceLevel = Literal["summit", "ministerial", "senior_official", "working_group"]
+Domain = Literal["气候能源", "数字AI", "贸易金融", "粮食安全", "和平安全", "发展合作"]
+Priority = Literal["high", "medium", "low"]
+DocType = Literal["declaration", "communique", "action_plan", "treaty", "initiative", "decision"]
+BindingLevel = Literal["legally_binding", "politically_binding", "voluntary"]
+ActivityType = Literal["plenary", "bilateral", "side_event", "signing", "preparatory"]
+ActivityStatus = Literal["planned", "confirmed", "completed", "cancelled"]
 
 
-# --- Auth ---
+class Payload(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+
+class Record(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ---------- 登录 ----------
 class LoginRequest(BaseModel):
     username: str
     password: str
 
 
-class UserOut(BaseModel):
+class UserOut(Record):
     id: int
     username: str
     full_name: str
     email: str
     role: str
     department: str
-
-    model_config = {"from_attributes": True}
 
 
 class TokenResponse(BaseModel):
@@ -26,8 +43,8 @@ class TokenResponse(BaseModel):
     user: UserOut
 
 
-# --- Mechanism & Country ---
-class MechanismOut(BaseModel):
+# ---------- 基础资料 ----------
+class MechanismOut(Record):
     id: int
     code: str
     name: str
@@ -37,10 +54,8 @@ class MechanismOut(BaseModel):
     headquarters: str | None = None
     description: str | None = None
 
-    model_config = {"from_attributes": True}
 
-
-class CountryOut(BaseModel):
+class CountryOut(Record):
     id: int
     iso_code: str
     name_zh: str
@@ -49,71 +64,79 @@ class CountryOut(BaseModel):
     region: str
     longitude: float
     latitude: float
-    is_g20: int
-    is_brics: int
-    is_un_p5: int
-
-    model_config = {"from_attributes": True}
 
 
-# --- Conference ---
-class ConferenceCreate(BaseModel):
+# ---------- 会议 ----------
+class ConferenceCreate(Payload):
     mechanism_id: int
-    code: str = Field(..., min_length=2, max_length=64)
-    title: str = Field(..., min_length=2, max_length=200)
-    theme: str = ""
+    code: str = Field(min_length=2, max_length=64)
+    title: str = Field(min_length=2, max_length=200)
+    theme: str = Field(default="", max_length=255)
     host_country_id: int
-    host_city: str
+    host_city: str = Field(min_length=1, max_length=100)
     start_date: date
     end_date: date
-    year: int
-    status: Literal["planned", "ongoing", "concluded"] = "concluded"
-    level: Literal["summit", "ministerial", "senior_official", "working_group"] = "summit"
+    status: ConferenceStatus = "planned"
+    level: ConferenceLevel = "summit"
+    summary: str | None = None
+
+    @model_validator(mode="after")
+    def _check_dates(self):
+        if self.end_date < self.start_date:
+            raise ValueError("结束日期不能早于开始日期")
+        return self
+
+
+class ConferenceUpdate(Payload):
+    title: str | None = Field(default=None, min_length=2, max_length=200)
+    theme: str | None = Field(default=None, max_length=255)
+    host_city: str | None = Field(default=None, min_length=1, max_length=100)
+    start_date: date | None = None
+    end_date: date | None = None
+    status: ConferenceStatus | None = None
+    level: ConferenceLevel | None = None
     summary: str | None = None
 
 
-class ConferenceUpdate(BaseModel):
-    title: str | None = None
-    theme: str | None = None
-    host_city: str | None = None
-    status: Literal["planned", "ongoing", "concluded"] | None = None
-    summary: str | None = None
+class ParticipantIn(Payload):
+    country_id: int
+    role_type: Literal["member", "guest", "observer"] = "member"
+    delegation_level: str = Field(default="代表团", min_length=1, max_length=64)
 
 
-class ConferenceOut(BaseModel):
-    id: int
-    mechanism_id: int
-    mechanism_code: str = ""
-    mechanism_name: str = ""
-    code: str
-    title: str
-    theme: str
-    host_country_id: int
-    host_country_name: str = ""
-    host_city: str
-    start_date: date
-    end_date: date
-    year: int
-    status: str
-    level: str
-    summary: str | None = None
-    agenda_count: int = 0
-    doc_count: int = 0
-    action_count: int = 0
-    avg_progress_pct: float = 0.0
-
-
-# --- Agenda ---
-class AgendaCreate(BaseModel):
+# ---------- 外交活动 ----------
+class ActivityIn(Payload):
     conference_id: int
-    code: str
-    title: str
-    domain: str
-    priority: Literal["high", "medium", "low"] = "high"
+    title: str = Field(min_length=2, max_length=200)
+    activity_type: ActivityType = "plenary"
+    venue: str = Field(min_length=1, max_length=120)
+    start_time: datetime
+    end_time: datetime
+    status: ActivityStatus = "planned"
+    remark: str | None = Field(default=None, max_length=255)
+    country_ids: list[int] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_time(self):
+        if self.end_time <= self.start_time:
+            raise ValueError("活动结束时间必须晚于开始时间")
+        return self
+
+
+# ---------- 议题 / 成果 / 行动 ----------
+class AgendaUpdate(Payload):
+    code: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=2, max_length=200)
+    domain: Domain
+    priority: Priority = "high"
     description: str | None = None
 
 
-class AgendaOut(BaseModel):
+class AgendaCreate(AgendaUpdate):
+    conference_id: int
+
+
+class AgendaOut(Record):
     id: int
     conference_id: int
     code: str
@@ -122,25 +145,24 @@ class AgendaOut(BaseModel):
     priority: str
     description: str | None = None
 
-    model_config = {"from_attributes": True}
 
-
-# --- OutcomeDoc ---
-class OutcomeDocCreate(BaseModel):
-    conference_id: int
-    agenda_id: int | None = None
-    doc_no: str
-    title: str
-    doc_type: Literal["declaration", "communique", "action_plan", "treaty", "initiative"] = "declaration"
+class OutcomeDocUpdate(Payload):
+    doc_no: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=2, max_length=240)
+    doc_type: DocType = "declaration"
     adopted_date: date
-    binding_level: Literal["legally_binding", "politically_binding", "voluntary"] = "politically_binding"
+    binding_level: BindingLevel = "politically_binding"
     summary: str | None = None
+    initiative_ids: list[int] | None = Field(default=None, description="关联的中国方案；不传则保持不变")
 
 
-class OutcomeDocOut(BaseModel):
+class OutcomeDocCreate(OutcomeDocUpdate):
+    agenda_id: int
+
+
+class OutcomeDocOut(Record):
     id: int
-    conference_id: int
-    agenda_id: int | None = None
+    agenda_id: int
     doc_no: str
     title: str
     doc_type: str
@@ -148,29 +170,27 @@ class OutcomeDocOut(BaseModel):
     binding_level: str
     summary: str | None = None
 
-    model_config = {"from_attributes": True}
 
-
-# --- ActionItem ---
-class ActionItemCreate(BaseModel):
-    conference_id: int
-    outcome_doc_id: int
-    code: str
-    title: str
-    lead_agency: str
+class ActionItemUpdate(Payload):
+    code: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=2, max_length=240)
+    lead_agency: str = Field(min_length=2, max_length=120)
     target_country_id: int | None = None
     due_date: date
     progress_pct: int = Field(default=0, ge=0, le=100)
 
 
-class ActionProgressUpdate(BaseModel):
-    progress_pct: int = Field(..., ge=0, le=100)
-    note: str | None = None
+class ActionItemCreate(ActionItemUpdate):
+    outcome_doc_id: int
 
 
-class ActionItemOut(BaseModel):
+class ActionProgressUpdate(Payload):
+    progress_pct: int = Field(ge=0, le=100)
+    note: str | None = Field(default=None, max_length=255)
+
+
+class ActionItemOut(Record):
     id: int
-    conference_id: int
     outcome_doc_id: int
     code: str
     title: str
@@ -183,68 +203,54 @@ class ActionItemOut(BaseModel):
     last_updated_by: str
     updated_at: datetime | None = None
 
-    model_config = {"from_attributes": True}
+
+class AlertHandle(Payload):
+    note: str = Field(min_length=2, max_length=255)
 
 
-# --- AuditLog ---
-class AuditLogOut(BaseModel):
-    id: int
-    entity_type: str
-    entity_id: int | None = None
-    action_type: str
-    actor_username: str
-    old_value: str | None = None
-    new_value: str | None = None
-    detail: str | None = None
-    created_at: datetime
-
-    model_config = {"from_attributes": True}
+# ---------- 公报解析 ----------
+class AiParseRequest(Payload):
+    raw_text: str = Field(min_length=20, max_length=20000)
+    mechanism_code: str | None = None
 
 
-# --- AI Communique Parser Schemas ---
-class AiParseRequest(BaseModel):
-    raw_text: str = Field(..., min_length=20, description="粘贴的会议公报/联合声明文本")
-    mechanism_code: str | None = Field(default=None, description="可选提示机制代码，如 G20/BRICS")
-
-
-class AiParsedAction(BaseModel):
-    code: str
-    title: str
-    lead_agency: str
+class AiParsedAction(Payload):
+    code: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=2, max_length=240)
+    lead_agency: str = Field(min_length=2, max_length=120)
     due_date: date
-    progress_pct: int = Field(default=15, ge=0, le=100)
+    progress_pct: int = Field(default=0, ge=0, le=100)
 
 
-class AiParsedDoc(BaseModel):
-    doc_no: str
-    title: str
-    doc_type: Literal["declaration", "communique", "action_plan", "treaty", "initiative"] = "communique"
+class AiParsedDoc(Payload):
+    doc_no: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=2, max_length=240)
+    doc_type: DocType = "communique"
     adopted_date: date
-    binding_level: Literal["legally_binding", "politically_binding", "voluntary"] = "politically_binding"
+    binding_level: BindingLevel = "politically_binding"
     summary: str
     actions: list[AiParsedAction] = Field(default_factory=list)
 
 
-class AiParsedAgenda(BaseModel):
-    code: str
-    title: str
-    domain: str
-    priority: Literal["high", "medium", "low"] = "high"
+class AiParsedAgenda(Payload):
+    code: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=2, max_length=200)
+    domain: Domain
+    priority: Priority = "high"
     description: str
     outcome_docs: list[AiParsedDoc] = Field(default_factory=list)
 
 
-class AiParsedConference(BaseModel):
+class AiParsedConference(Payload):
     mechanism_code: str
-    code: str
-    title: str
-    theme: str
-    host_country_iso: str = "CHN"
-    host_city: str
+    code: str = Field(min_length=2, max_length=64)
+    title: str = Field(min_length=2, max_length=200)
+    theme: str = Field(default="", max_length=255)
+    host_country_iso: str
+    host_city: str = Field(min_length=1, max_length=100)
     start_date: date
     end_date: date
-    year: int
-    level: Literal["summit", "ministerial", "senior_official", "working_group"] = "summit"
+    level: ConferenceLevel = "summit"
     summary: str
     agendas: list[AiParsedAgenda] = Field(default_factory=list)
 

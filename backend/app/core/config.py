@@ -1,21 +1,26 @@
+"""运行配置：依次读取环境变量、项目根目录 .env、默认值。"""
 from functools import lru_cache
 from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+PROJECT_DIR = BACKEND_DIR.parent
 
 
 class Settings(BaseSettings):
-    APP_ENV: str = "development"
-    APP_NAME: str = "多边外交视角下国际会议与外交活动管理系统 V2.0"
+    APP_NAME: str = "多边外交视角下国际会议与外交活动管理系统 V3.0"
 
-    MYSQL_HOST: str = "db"
+    # 数据库：优先 DATABASE_URL；其次 MYSQL_HOST；都未配置时使用内置 SQLite 演示库
+    DATABASE_URL: str = ""
+    MYSQL_HOST: str = ""
     MYSQL_PORT: int = 3306
-    MYSQL_USER: str = "diplomacy_user"
-    MYSQL_PASSWORD: str = "diplomacy_pass_2026"
+    MYSQL_USER: str = "root"
+    MYSQL_PASSWORD: str = ""
     MYSQL_DATABASE: str = "diplomacy_db"
 
-    DATABASE_URL: str = ""
-
-    JWT_SECRET_KEY: str = "multilateral-diplomacy-dev-secret-2026-change-in-prod"
+    JWT_SECRET_KEY: str = "multilateral-diplomacy-dev-secret-change-in-production"
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 720
 
@@ -24,23 +29,29 @@ class Settings(BaseSettings):
     LLM_MODEL: str = "gpt-4o-mini"
 
     model_config = SettingsConfigDict(
-        env_file=str(Path(__file__).resolve().parents[3] / ".env"),
-        env_file_encoding="utf-8",
-        extra="ignore",
+        env_file=str(PROJECT_DIR / ".env"), env_file_encoding="utf-8", extra="ignore"
     )
 
     @property
-    def resolved_database_url(self) -> str:
+    def database_url(self) -> str | URL:
         if self.DATABASE_URL:
             return self.DATABASE_URL
-        return (
-            f"mysql+pymysql://{self.MYSQL_USER}:{self.MYSQL_PASSWORD}"
-            f"@{self.MYSQL_HOST}:{self.MYSQL_PORT}/{self.MYSQL_DATABASE}?charset=utf8mb4"
-        )
+        if self.MYSQL_HOST:
+            return URL.create(
+                "mysql+pymysql",
+                username=self.MYSQL_USER,
+                password=self.MYSQL_PASSWORD,
+                host=self.MYSQL_HOST,
+                port=self.MYSQL_PORT,
+                database=self.MYSQL_DATABASE,
+                query={"charset": "utf8mb4"},
+            )
+        # 沿用新文件名，不覆盖旧版 local_diplomacy.db
+        return f"sqlite:///{(BACKEND_DIR / 'local_diplomacy_v3.db').as_posix()}"
 
     @property
     def is_sqlite(self) -> bool:
-        return self.resolved_database_url.startswith("sqlite")
+        return str(self.database_url).startswith("sqlite")
 
 
 @lru_cache

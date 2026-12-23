@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 from datetime import date, timedelta
@@ -18,7 +19,7 @@ settings = get_settings()
 SYSTEM_PROMPT = """你是一名资深多边外交公报结构化分析专家。
 请将用户提供的国际会议公报、联合声明或峰会新闻稿拆解为严格符合以下 JSON Schema 的对象，不要输出任何 Markdown 围栏或多余解释，仅返回纯 JSON：
 {
-  "mechanism_code": "G20|BRICS|APEC|COP|SCO|UNGA|ASEAN|FOCAC 之一",
+  "mechanism_code": "G20|BRICS|APEC|COP|SCO|UNGA|ASEAN|FOCAC|BRF|C+C5 之一",
   "code": "唯一会议编号，如 G20-2026-AI01",
   "title": "会议中文全称",
   "theme": "会议主题",
@@ -26,7 +27,6 @@ SYSTEM_PROMPT = """你是一名资深多边外交公报结构化分析专家。
   "host_city": "举办城市",
   "start_date": "YYYY-MM-DD",
   "end_date": "YYYY-MM-DD",
-  "year": 2026,
   "level": "summit|ministerial|senior_official|working_group",
   "summary": "会议核心摘要（80字以内）",
   "agendas": [
@@ -40,7 +40,7 @@ SYSTEM_PROMPT = """你是一名资深多边外交公报结构化分析专家。
         {
           "doc_no": "DOC-01",
           "title": "成果文件标题",
-          "doc_type": "declaration|communique|action_plan|treaty|initiative",
+          "doc_type": "declaration|communique|action_plan|treaty|initiative|decision",
           "adopted_date": "YYYY-MM-DD",
           "binding_level": "legally_binding|politically_binding|voluntary",
           "summary": "文件核心承诺",
@@ -65,13 +65,13 @@ async def parse_communique(raw_text: str, mechanism_hint: str | None = None) -> 
     if settings.LLM_API_KEY and settings.LLM_API_KEY.strip():
         try:
             parsed = await _call_openai_compatible(raw_text, mechanism_hint)
-            return AiParseResponse(engine=f"llm:{settings.LLM_MODEL}", parsed=parsed)
+            return AiParseResponse(engine=f"大模型 {settings.LLM_MODEL}", parsed=parsed)
         except Exception:
-            # 演示兜底：外部模型超时或配额异常时自动平滑降级
+            # 外部模型超时、配额不足或返回格式不符时，改用内置规则引擎
             pass
 
     parsed = _rule_based_parse(raw_text, mechanism_hint)
-    return AiParseResponse(engine="builtin-diplomacy-nlp-engine", parsed=parsed)
+    return AiParseResponse(engine="内置规则引擎", parsed=parsed)
 
 
 async def _call_openai_compatible(raw_text: str, mechanism_hint: str | None) -> AiParsedConference:
@@ -101,18 +101,20 @@ async def _call_openai_compatible(raw_text: str, mechanism_hint: str | None) -> 
 
 
 def _rule_based_parse(raw_text: str, mechanism_hint: str | None = None) -> AiParsedConference:
-    """内置外交公报语义规则解析引擎：无需外部 Key 即可精准提取五要素结构化 JSON。"""
+    """内置规则引擎：按关键词与句式抽取会议、议题、成果和行动，结果需人工校对。"""
     text = raw_text.strip()
     today = date.today()
 
     # 1. 识别多边机制
     mech_map = [
+        ("BRF", ["国际合作高峰论坛"]),
+        ("C+C5", ["中国—中亚", "中国-中亚"]),
+        ("FOCAC", ["FOCAC", "中非合作论坛"]),
         ("G20", ["G20", "二十国集团"]),
         ("BRICS", ["BRICS", "金砖"]),
         ("APEC", ["APEC", "亚太经合"]),
         ("COP", ["COP", "气候变化大会", "缔约方大会", "巴黎协定"]),
         ("SCO", ["SCO", "上合", "上海合作组织"]),
-        ("FOCAC", ["FOCAC", "中非合作论坛"]),
         ("ASEAN", ["ASEAN", "东盟", "东亚合作"]),
         ("UNGA", ["UNGA", "联合国", "未来峰会", "联大"]),
     ]
@@ -123,15 +125,18 @@ def _rule_based_parse(raw_text: str, mechanism_hint: str | None = None) -> AiPar
                 mech_code = code
                 break
 
-    # 2. 识别年份与日期
-    year_match = re.search(r"(202[2-9])", text)
+    # 2. 识别年份与日期；只写出年份时先按当年 1 月 1 日填，由人工校对
+    year_match = re.search(r"(20[2-3]\d)", text)
     year = int(year_match.group(1)) if year_match else today.year
-    date_match = re.search(r"(202[2-9])[-年/.](\d{1,2})[-月/.](\d{1,2})", text)
+    start_d = end_d = date(year, 1, 1)
+    date_match = re.search(r"(20[2-3]\d)[-年/.](\d{1,2})[-月/.](\d{1,2})日?(?:(?:至|—|-|到)(\d{1,2})日)?", text)
     if date_match:
-        start_d = date(int(date_match.group(1)), int(date_match.group(2)), int(date_match.group(3)))
-    else:
-        start_d = date(year, 10, 15)
-    end_d = start_d + timedelta(days=2)
+        try:
+            start_d = end_d = date(*map(int, date_match.groups()[:3]))
+            if date_match.group(4):
+                end_d = max(start_d, start_d.replace(day=int(date_match.group(4))))
+        except ValueError:
+            pass
 
     # 3. 识别东道国与城市
     city_country = [
@@ -139,20 +144,22 @@ def _rule_based_parse(raw_text: str, mechanism_hint: str | None = None) -> AiPar
         ("里约", "BRA"), ("巴西利亚", "BRA"), ("约翰内斯堡", "ZAF"), ("喀山", "RUS"),
         ("新德里", "IND"), ("巴厘岛", "IDN"), ("纽约", "USA"), ("旧金山", "USA"),
         ("迪拜", "ARE"), ("巴库", "AZE"), ("阿斯塔纳", "KAZ"), ("万象", "LAO"),
-        ("利马", "PER"), ("庆州", "KOR"), ("巴黎", "FRA"), ("日内瓦", "FRA"),
+        ("利马", "PER"), ("庆州", "KOR"), ("巴黎", "FRA"), ("日内瓦", "CHE"),
+        ("比什凯克", "KGZ"), ("迈阿密", "USA"), ("布拉柴维尔", "COG"), ("吉隆坡", "MYS"), ("贝伦", "BRA"),
+        ("安塔利亚", "TUR"), ("西安", "CHN"), ("长沙", "CHN"), ("曼彻斯特", "GBR"), ("亚的斯亚贝巴", "ETH"),
     ]
     host_city, host_iso = "北京", "CHN"
+    place_text = re.sub(r"上海(?:合作组织|精神)|北京峰会", "", text)  # 组织名、往届会议名不是本次举办地
     for city, iso in city_country:
-        if city in text:
+        if city in place_text:
             host_city, host_iso = city, iso
             break
 
     # 4. 提取会议标题与公报名称
     first_line = text.splitlines()[0].strip(" #*《》")
-    conf_title = first_line[:60] if len(first_line) >= 8 else f"{year}年{mech_code}多边外交高级别会议（{host_city}）"
+    conf_title = first_line[:60] if len(first_line) >= 8 else f"{year}年{mech_code}会议（{host_city}）"
     doc_titles = re.findall(r"《([^》]{4,40})》", text)
-    main_doc_title = f"《{doc_titles[0]}》" if doc_titles else f"《{host_city}多边合作联合公报》"
-
+    
     # 5. 根据语义关键词识别议题领域与拆分条款
     domain_rules = [
         ("数字AI", ["人工智能", "AI", "数字", "算力", "数据", "网络"]),
@@ -163,55 +170,45 @@ def _rule_based_parse(raw_text: str, mechanism_hint: str | None = None) -> AiPar
         ("发展合作", ["发展", "互联互通", "基础设施", "卫生", "教育", "全球南方"]),
     ]
     sentences = [s.strip() for s in re.split(r"[。；;\n]+", text) if len(s.strip()) >= 12]
-    detected_domains: list[tuple[str, str]] = []
+    detected_domains: list[tuple[str, list[str]]] = []
     for domain, kws in domain_rules:
         matched_sents = [s for s in sentences if any(k in s for k in kws)]
         if matched_sents:
-            detected_domains.append((domain, matched_sents[0]))
+            detected_domains.append((domain, matched_sents[:2]))
     if not detected_domains:
-        detected_domains = [("发展合作", sentences[0] if sentences else "深化多边务实合作与政策协调。")]
+        detected_domains = [("发展合作", sentences[:2] or [text[:180]])]
 
-    suffix = f"{year % 100}{abs(hash(text)) % 900 + 100}"
-    conf_code = f"{mech_code}-{year}-AI{suffix[-3:]}"
+    # 同一段原文得到同一编号，重复入库时会被唯一约束拦下
+    serial = int(hashlib.md5(text.encode("utf-8")).hexdigest(), 16) % 900 + 100
+    conf_code = f"{mech_code}-{year}-AI{serial}"
 
+    # 只使用原文出现的句子和文件名，缺失的信息留给人工补充，不编造
     agendas: list[AiParsedAgenda] = []
-    for idx, (domain, sent) in enumerate(detected_domains[:3], start=1):
-        ag_code = f"AG-{mech_code}-{suffix[-3:]}-0{idx}"
-        doc_no = f"DOC-{mech_code}-{suffix[-3:]}-0{idx}"
-        doc_title = f"《{doc_titles[idx - 1]}》" if idx - 1 < len(doc_titles) else (
-            main_doc_title if idx == 1 else f"《{mech_code}{domain}专项行动倡议》"
-        )
-        act_due = end_d + timedelta(days=180 * idx)
+    for idx, (domain, clauses) in enumerate(detected_domains[:3], start=1):
+        named = doc_titles[idx - 1] if idx <= len(doc_titles) else None
         agendas.append(
             AiParsedAgenda(
-                code=ag_code,
-                title=f"{domain}多边协同治理与政策对接",
+                code=f"AG-{serial}-{idx:02d}",
+                title=f"{domain}领域合作",
                 domain=domain,
                 priority="high" if idx <= 2 else "medium",
-                description=sent[:180],
+                description=clauses[0][:180],
                 outcome_docs=[
                     AiParsedDoc(
-                        doc_no=doc_no,
-                        title=doc_title,
-                        doc_type="declaration" if idx == 1 else "action_plan",
+                        doc_no=f"{conf_code}-DOC-{idx:02d}",
+                        title=f"《{named}》" if named else f"{domain}相关成果（名称待补充）",
+                        doc_type="declaration" if named and "宣言" in named else "communique",
                         adopted_date=end_d,
-                        binding_level="politically_binding",
-                        summary=sent[:180],
+                        summary=clauses[0][:180],
                         actions=[
                             AiParsedAction(
-                                code=f"ACT-{mech_code}-{suffix[-3:]}-0{idx}A",
-                                title=f"落实{domain}核心承诺：{sent[:42]}",
-                                lead_agency=f"{mech_code}{domain}专项工作组",
-                                due_date=act_due,
-                                progress_pct=20 if idx == 1 else 10,
-                            ),
-                            AiParsedAction(
-                                code=f"ACT-{mech_code}-{suffix[-3:]}-0{idx}B",
-                                title=f"发布{domain}年度多边履约评估与能力建设报告",
-                                lead_agency="多边外交联合秘书处",
-                                due_date=act_due + timedelta(days=90),
-                                progress_pct=15,
-                            ),
+                                code=f"ACT-{serial}-{idx:02d}-{order}",
+                                title=clause[:120],
+                                lead_agency="待指定牵头机构",
+                                due_date=end_d + timedelta(days=365),
+                                progress_pct=0,
+                            )
+                            for order, clause in enumerate(clauses, start=1)
                         ],
                     )
                 ],
@@ -222,12 +219,10 @@ def _rule_based_parse(raw_text: str, mechanism_hint: str | None = None) -> AiPar
         mechanism_code=mech_code,
         code=conf_code,
         title=conf_title,
-        theme=f"深化{mech_code}多边合作，共促{detected_domains[0][0]}与可持续发展",
         host_country_iso=host_iso,
         host_city=host_city,
         start_date=start_d,
         end_date=end_d,
-        year=year,
         level="summit",
         summary=(sentences[0] if sentences else text)[:180],
         agendas=agendas,

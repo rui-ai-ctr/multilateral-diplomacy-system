@@ -4,17 +4,17 @@ services:
     container_name: diplomacy-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-diplomacy_root_2026}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-diplomacy_db}
-      MYSQL_USER: ${MYSQL_USER:-diplomacy_user}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-diplomacy_pass_2026}
+      MYSQL_ROOT_PASSWORD: ${DOCKER_MYSQL_ROOT_PASSWORD:-diplomacy_root_2026}
+      MYSQL_DATABASE: diplomacy_db
+      MYSQL_USER: ${DOCKER_MYSQL_USER:-diplomacy_user}
+      MYSQL_PASSWORD: ${DOCKER_MYSQL_PASSWORD:-diplomacy_pass_2026}
       TZ: Asia/Shanghai
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
-      - --default-authentication-plugin=mysql_native_password
+      - --log-bin-trust-function-creators=1
     ports:
-      - "3306:3306"
+      - "3307:3306"  # 避开本机已安装的 MySQL
     volumes:
       - ./mysql_data:/var/lib/mysql
       - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
@@ -35,19 +35,15 @@ services:
       db:
         condition: service_healthy
     environment:
-      APP_ENV: ${APP_ENV:-production}
-      MYSQL_HOST: db
-      MYSQL_PORT: 3306
-      MYSQL_USER: ${MYSQL_USER:-diplomacy_user}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-diplomacy_pass_2026}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-diplomacy_db}
-      DATABASE_URL: mysql+pymysql://${MYSQL_USER:-diplomacy_user}:${MYSQL_PASSWORD:-diplomacy_pass_2026}@db:3306/${MYSQL_DATABASE:-diplomacy_db}?charset=utf8mb4
+      DATABASE_URL: mysql+pymysql://${DOCKER_MYSQL_USER:-diplomacy_user}:${DOCKER_MYSQL_PASSWORD:-diplomacy_pass_2026}@db:3306/diplomacy_db?charset=utf8mb4
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-this-to-a-strong-random-secret-key}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-720}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+    volumes:
+      - ./db:/db:ro
     ports:
       - "8000:8000"
 

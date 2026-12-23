@@ -35,8 +35,9 @@
               <p v-if="conf.theme" class="theme">{{ conf.theme }}</p>
               <p class="meta"><b>{{ conf.mechanism_code }}</b><span>{{ conf.code }}</span></p>
               <p v-if="traceData.participants.length" class="members">
-                <span class="cap">主要参会国</span>
-                <span v-for="p in traceData.participants" :key="p.country_id" :class="{ host: p.role_type === 'host' }">{{ p.name_zh }}<template v-if="p.role_type === 'host'">（东道国）</template><template v-else-if="p.role_type !== 'member'">（{{ p.role_type }}）</template></span>
+                <span class="cap">参会国 {{ traceData.participants.length }} 个</span>
+                <span v-for="p in traceData.participants" :key="p.country_id" :class="{ host: p.role_type === 'host' }">{{ p.name_zh }}<template v-if="p.role_type === 'host'">（东道国）</template><template v-else-if="p.role_type !== 'member'">（{{ PARTICIPANT_ROLE[p.role_type] }}）</template></span>
+                <button v-if="auth.canWrite" type="button" class="add" @click="membersVisible = true">管理参会国</button>
               </p>
             </div>
           </article>
@@ -65,7 +66,11 @@
                       {{ ag.title }}<el-icon><ArrowDown /></el-icon>
                     </button>
                   </h2>
-                  <button v-if="auth.canWrite" type="button" class="add" @click="openCreate('doc', { agenda: ag })">+ 新增成果</button>
+                  <span v-if="auth.canWrite" class="ops">
+                    <button type="button" class="add" @click="openCreate('doc', { agenda: ag })">+ 新增成果</button>
+                    <button type="button" class="add" @click="openEdit('agenda', ag)">编辑</button>
+                    <button type="button" class="add" @click="removeNode('agenda', ag)">删除</button>
+                  </span>
                   <p class="meta"><b>核心议题</b><span>{{ ag.domain }}</span><span>{{ ag.code }}</span><span>{{ ag.outcome_docs.length }} 份成果，{{ actionCount(ag) }} 项行动</span><span v-if="filter !== 'all'" class="hits">筛出 {{ hits }} 项</span></p>
                 </div>
               </header>
@@ -80,12 +85,19 @@
                       <span class="no">{{ i }}.{{ j }}</span>
                       <div class="split">
                         <h3>{{ paper.title }}</h3>
-                        <button v-if="auth.canWrite" type="button" class="add" @click="openCreate('action', { doc: paper })">+ 新增行动</button>
+                        <span v-if="auth.canWrite" class="ops">
+                          <button type="button" class="add" @click="openCreate('action', { doc: paper })">+ 新增行动</button>
+                          <button type="button" class="add" @click="openEdit('doc', paper, { agenda: ag })">编辑</button>
+                          <button type="button" class="add" @click="removeNode('doc', paper)">删除</button>
+                        </span>
                         <p class="meta">
                           <b>成果文件</b><span>{{ DOC_TYPES[paper.doc_type] || paper.doc_type }}</span>
                           <span>{{ BINDING_LEVELS[paper.binding_level] || paper.binding_level }}</span>
                           <span><time :datetime="paper.adopted_date">{{ paper.adopted_date }}</time> 通过</span>
                           <span>{{ paper.doc_no }}</span>
+                        </p>
+                        <p v-if="paper.initiatives.length" class="concepts">
+                          <router-link v-for="n in paper.initiatives" :key="n.id" to="/china" :class="n.relation_type" :title="n.relation_type === 'explicit' ? '文件写入或由中方发起' : '理念契合（课程标注）'">{{ n.name }}</router-link>
                         </p>
                         <p v-if="paper.summary" class="prose">{{ paper.summary }}</p>
                       </div>
@@ -101,6 +113,10 @@
                           <span>{{ act.lead_agency }}</span>
                           <span :class="{ late: act.status === 'delayed' }"><time :datetime="act.due_date">{{ act.due_date }}</time> {{ act.status === 'delayed' ? '已逾期' : '截止' }}</span>
                           <span>{{ act.code }}</span>
+                          <template v-if="auth.canWrite">
+                            <button type="button" class="add mini" @click="openEdit('action', act, { doc: paper })">编辑</button>
+                            <button type="button" class="add mini" @click="removeNode('action', act)">删除</button>
+                          </template>
                         </p>
                       </div>
                       <div class="progress">
@@ -168,8 +184,8 @@
           <el-form-item label="议题编号" prop="code"><el-input v-model="createForm.code" placeholder="如 AG-01" /></el-form-item>
           <el-form-item label="议题名称" prop="title"><el-input v-model="createForm.title" /></el-form-item>
           <el-form-item label="治理领域" prop="domain">
-            <el-select v-model="createForm.domain" filterable allow-create default-first-option placeholder="选择或输入领域" style="width: 100%">
-              <el-option v-for="d in domainOptions" :key="d" :label="d" :value="d" />
+            <el-select v-model="createForm.domain" placeholder="选择治理领域" style="width: 100%">
+              <el-option v-for="d in DOMAINS" :key="d" :label="d" :value="d" />
             </el-select>
           </el-form-item>
           <el-form-item label="优先级">
@@ -201,6 +217,11 @@
               <el-option v-for="(label, val) in BINDING_LEVELS" :key="val" :label="label" :value="val" />
             </el-select>
           </el-form-item>
+          <el-form-item label="中国方案">
+            <el-select v-model="createForm.initiative_ids" multiple clearable placeholder="选填：该成果体现的中国理念或倡议" style="width: 100%">
+              <el-option v-for="n in initiatives" :key="n.id" :label="n.name" :value="n.id" />
+            </el-select>
+          </el-form-item>
           <el-form-item label="内容摘要"><el-input v-model="createForm.summary" type="textarea" :rows="3" /></el-form-item>
         </template>
 
@@ -214,7 +235,7 @@
           <el-form-item label="截止日期" prop="due_date">
             <el-date-picker v-model="createForm.due_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
           </el-form-item>
-          <el-form-item label="初始进度">
+          <el-form-item :label="editingId ? '当前进度' : '初始进度'">
             <el-slider v-model="createForm.progress_pct" show-input size="small" style="width: 100%" />
           </el-form-item>
         </template>
@@ -224,16 +245,39 @@
         <el-button type="primary" :loading="creating" @click="submitCreate">保存</el-button>
       </template>
     </el-dialog>
+
+    <!-- 参会国管理 -->
+    <el-dialog v-model="membersVisible" title="管理参会国" width="min(640px, calc(100% - 32px))">
+      <el-form v-if="traceData" class="member-form" @submit.prevent="addMember">
+        <el-select v-model="memberForm.country_id" filterable placeholder="选择国家" aria-label="国家">
+          <el-option v-for="c in candidates" :key="c.id" :label="c.name_zh" :value="c.id" />
+        </el-select>
+        <el-select v-model="memberForm.role_type" aria-label="参会身份">
+          <el-option v-for="r in ['member', 'guest', 'observer']" :key="r" :label="PARTICIPANT_ROLE[r]" :value="r" />
+        </el-select>
+        <el-input v-model="memberForm.delegation_level" placeholder="代表团级别" aria-label="代表团级别" />
+        <el-button type="primary" native-type="submit" :disabled="!memberForm.country_id" :loading="memberBusy">加入</el-button>
+      </el-form>
+      <el-table v-if="traceData" :data="traceData.participants" row-key="country_id" max-height="380" size="small">
+        <el-table-column prop="name_zh" label="国家" min-width="120" />
+        <el-table-column label="身份" width="100"><template #default="{ row }">{{ PARTICIPANT_ROLE[row.role_type] }}</template></el-table-column>
+        <el-table-column prop="delegation_level" label="代表团级别" min-width="150" />
+        <el-table-column width="80" align="right">
+          <template #default="{ row }"><el-button v-if="row.role_type !== 'host'" link size="small" :disabled="memberBusy" @click="removeMember(row)">移出</el-button></template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { downloadFile } from '@/utils/download'
+import { BINDING_LEVELS, DOC_TYPES, DOMAINS, PARTICIPANT_ROLE } from '@/utils/labels'
 
 const route = useRoute()
 const router = useRouter()
@@ -267,19 +311,6 @@ onBeforeUnmount(() => {
   timers.forEach(clearTimeout)
   cancelAnimationFrame(tween)
 })
-
-const DOC_TYPES = {
-  declaration: '宣言',
-  communique: '公报',
-  action_plan: '行动计划',
-  treaty: '条约',
-  initiative: '倡议'
-}
-const BINDING_LEVELS = {
-  politically_binding: '政治约束',
-  legally_binding: '法律约束',
-  voluntary: '自愿性'
-}
 
 const riskText = (lvl) => ({ red: '红灯预警', yellow: '黄灯关注', green: '绿灯正常' }[lvl] || lvl)
 const formatTime = (iso) => (iso ? iso.replace('T', ' ').slice(0, 19) : '')
@@ -515,7 +546,11 @@ const exportWord = async () => {
   }
 }
 
-// ---------- 手动新增议题 / 成果文件 / 行动项 ----------
+// ---------- 新增与编辑议题 / 成果文件 / 行动项 ----------
+const PATHS = { agenda: 'agendas', doc: 'docs', action: 'actions' }
+const NAMES = { agenda: '议题', doc: '成果文件', action: '落实行动' }
+const editingId = ref(null)
+const initiatives = ref([])
 const createVisible = ref(false)
 const createType = ref('agenda')
 const createContext = reactive({ agenda: null, doc: null })
@@ -523,15 +558,7 @@ const createForm = reactive({})
 const createFormRef = ref(null)
 const creating = ref(false)
 
-const createTitle = computed(
-  () => ({ agenda: '新增核心议题', doc: '新增成果文件', action: '新增落实行动项' }[createType.value])
-)
-
-const domainOptions = computed(() => {
-  const set = new Set(['经济金融', '气候能源', '数字科技', '安全治理', '发展合作', '卫生健康', '粮食安全'])
-  traceData.value?.agendas.forEach((a) => a.domain && set.add(a.domain))
-  return [...set]
-})
+const createTitle = computed(() => `${editingId.value ? '编辑' : '新增'}${NAMES[createType.value]}`)
 
 const required = (message, trigger = 'blur') => [{ required: true, message, trigger }]
 const createRules = {
@@ -548,13 +575,14 @@ const pad = (n) => String(n).padStart(2, '0')
 
 const openCreate = (type, ctx = {}) => {
   const conf = traceData.value.conference
+  editingId.value = null
   createType.value = type
   createContext.agenda = ctx.agenda || null
   createContext.doc = ctx.doc || null
   Object.keys(createForm).forEach((k) => delete createForm[k])
   if (type === 'agenda') {
     Object.assign(createForm, {
-      code: `AG-${pad(traceData.value.agendas.filter((a) => a.id).length + 1)}`,
+      code: `AG-${pad(traceData.value.agendas.length + 1)}`,
       title: '',
       domain: '',
       priority: 'high',
@@ -567,6 +595,7 @@ const openCreate = (type, ctx = {}) => {
       doc_type: 'declaration',
       adopted_date: String(conf.end_date || conf.start_date),
       binding_level: 'politically_binding',
+      initiative_ids: [],
       summary: ''
     })
   } else {
@@ -582,28 +611,97 @@ const openCreate = (type, ctx = {}) => {
   createVisible.value = true
 }
 
+// 编辑沿用新增的表单，字段取自当前节点
+const FIELDS = {
+  agenda: ['code', 'title', 'domain', 'priority', 'description'],
+  doc: ['doc_no', 'title', 'doc_type', 'adopted_date', 'binding_level', 'summary'],
+  action: ['code', 'title', 'lead_agency', 'target_country_id', 'due_date', 'progress_pct']
+}
+const openEdit = (type, node, ctx = {}) => {
+  editingId.value = node.id
+  createType.value = type
+  createContext.agenda = ctx.agenda || null
+  createContext.doc = ctx.doc || null
+  Object.keys(createForm).forEach((k) => delete createForm[k])
+  FIELDS[type].forEach((k) => (createForm[k] = node[k]))
+  if (type === 'doc') createForm.initiative_ids = node.initiatives.map((n) => n.id)
+  createVisible.value = true
+}
+
+const CHILDREN = {
+  agenda: (n) => (n.outcome_docs.length ? `其下 ${n.outcome_docs.length} 份成果文件及相关行动将一并删除。` : ''),
+  doc: (n) => (n.actions.length ? `其下 ${n.actions.length} 项落实行动将一并删除。` : ''),
+  action: () => ''
+}
+const removeNode = async (type, node) => {
+  try {
+    await ElMessageBox.confirm(`确定删除${NAMES[type]}「${node.title}」吗？${CHILDREN[type](node)}此操作不可恢复。`, '删除确认', {
+      type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger'
+    })
+  } catch {
+    return
+  }
+  try {
+    await http.delete(`/${PATHS[type]}/${node.id}`)
+    ElMessage.success(`${NAMES[type]}已删除`)
+    await loadTrace({ silent: true })
+  } catch {
+    // 错误提示由 http 拦截器统一处理
+  }
+}
+
+// ---------- 参会国 ----------
+const membersVisible = ref(false)
+const memberBusy = ref(false)
+const countries = ref([])
+const memberForm = reactive({ country_id: null, role_type: 'member', delegation_level: '代表团' })
+const candidates = computed(() => {
+  const joined = new Set((traceData.value?.participants || []).map((p) => p.country_id))
+  return countries.value.filter((c) => !joined.has(c.id))
+})
+const changeMembers = async (request, message) => {
+  memberBusy.value = true
+  try {
+    await request()
+    ElMessage.success(message)
+    await loadTrace({ silent: true })
+  } catch {
+    // 错误提示由 http 拦截器统一处理
+  } finally {
+    memberBusy.value = false
+  }
+}
+const addMember = () => changeMembers(async () => {
+  await http.post(`/conferences/${selectedConfId.value}/participants`, { ...memberForm, delegation_level: memberForm.delegation_level.trim() || '代表团' })
+  memberForm.country_id = null
+}, '已加入参会名单')
+const removeMember = (row) => changeMembers(
+  () => http.delete(`/conferences/${selectedConfId.value}/participants/${row.country_id}`), `${row.name_zh}已移出参会名单`
+)
+
 const submitCreate = async () => {
   const valid = await createFormRef.value?.validate().catch(() => false)
   if (!valid) return
   const conference_id = selectedConfId.value
   creating.value = true
   try {
-    if (createType.value === 'agenda') {
+    if (editingId.value) {
+      await http.put(`/${PATHS[createType.value]}/${editingId.value}`, { ...createForm })
+      ElMessage.success(`${NAMES[createType.value]}已更新`)
+    } else if (createType.value === 'agenda') {
       await http.post('/agendas', { conference_id, ...createForm })
       ElMessage.success(`议题 ${createForm.code} 已新增`)
     } else if (createType.value === 'doc') {
-      // id 为 0 的「综合成果」分组对应未绑定议题的成果文件
-      const agendaId = createContext.agenda?.id || null
-      await http.post('/docs', { conference_id, agenda_id: agendaId, ...createForm })
+      await http.post('/docs', { agenda_id: createContext.agenda.id, ...createForm })
       ElMessage.success(`成果文件 ${createForm.doc_no} 已新增`)
     } else {
-      await http.post('/actions', { conference_id, outcome_doc_id: createContext.doc.id, ...createForm })
+      await http.post('/actions', { outcome_doc_id: createContext.doc.id, ...createForm })
       ElMessage.success(`落实行动 ${createForm.code} 已新增，风险灯已自动评估`)
     }
     createVisible.value = false
     const prevIds = new Set(traceData.value.agendas.map((a) => a.id))
     await loadTrace({ silent: true })
-    // 保持已展开状态，并自动展开新建议题及新出现的「综合成果」分组
+    // 保持已展开状态，并自动展开新建议题
     const newIds = traceData.value.agendas.map((a) => a.id).filter((id) => !prevIds.has(id))
     activeAgendas.value = [...activeAgendas.value, ...newIds]
     setFilter('all')
@@ -619,6 +717,11 @@ const start = async () => {
   loading.value = true
   try {
     confOptions.value = await http.get('/conferences')
+    if (auth.canWrite) {
+      Promise.all([http.get('/countries'), http.get('/china/initiatives')])
+        .then(([c, n]) => { countries.value = c; initiatives.value = n })
+        .catch(() => {})
+    }
   } catch {
     // 错误提示由 http 拦截器统一处理
     failed.value = true
@@ -682,6 +785,13 @@ button { font: inherit; }
 .split .meta, .split .prose { grid-column: 1 / -1; }
 .add { align-self: start; padding: 4px 0; border: 0; background: none; color: var(--ink-1); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; text-decoration: underline; text-decoration-color: #b9b9b2; text-underline-offset: 5px; transition: text-decoration-color var(--dur-fast); }
 .add:hover { text-decoration-color: var(--accent-vermilion); }
+.ops { display: flex; gap: 14px; }
+.add.mini { padding: 0; font-size: 12px; font-weight: 400; }
+.concepts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.concepts a { padding: 1px 8px; border: 1px solid var(--border-strong); color: var(--ink-2); font-size: 12px; }
+.concepts a.explicit { border-color: var(--accent-vermilion); color: color-mix(in srgb, var(--accent-vermilion) 86%, #000); }
+.concepts a:hover { border-color: var(--ink-1); color: var(--ink-1); }
+.member-form { display: grid; grid-template-columns: 1.3fr .8fr 1.2fr auto; gap: 8px; margin-bottom: 14px; }
 
 .summit { padding: 20px 0 32px; }
 .summit .no { padding-top: 9px; }
@@ -690,6 +800,7 @@ button { font: inherit; }
 .summit .meta { margin-top: 14px; }
 .members { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; font-size: 13px; }
 .members .cap { color: var(--ink-3); }
+.members .add { padding: 0; }
 .members .host { font-weight: 700; }
 
 /* 筛选：黑色胶囊滑到选中项 */

@@ -55,7 +55,10 @@ const navItems = [
   { path: '/trace', label: '溯源', full: '履约溯源' },
   { path: '/ai-parser', label: '公报', full: '公报解析' },
   { path: '/radar', label: '机制', full: '机制对比' },
-  { path: '/audit-risk', label: '风险', full: '风险与审计' }
+  { path: '/audit-risk', label: '风险', full: '风险与审计' },
+  { path: '/activities', label: '活动', full: '外交活动' },
+  { path: '/china', label: '中国方案', full: '中国方案' },
+  { path: '/queries', label: '查询', full: '核心查询' }
 ]
 const isNavActive = (path) => route.path === path || route.path.startsWith(path + '/')
 const ROLE_LABELS = { admin: '系统管理员', diplomat: '外交官', analyst: '研究分析员' }
@@ -128,8 +131,8 @@ const handleLogout = () => {
 .wordmark i { width: 14px; height: 14px; margin-right: 4px; background: var(--accent-vermilion); }
 nav {
   height: 100%;
-  margin-left: clamp(40px, 7.2vw, 132px);
-  gap: clamp(22px, 2.9vw, 52px);
+  margin-left: clamp(28px, 4.4vw, 96px);
+  gap: clamp(14px, 2.1vw, 40px);
 }
 nav a {
   position: relative;

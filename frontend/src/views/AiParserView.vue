@@ -10,9 +10,8 @@
           填入示例公报
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item :command="1">上合组织天津峰会</el-dropdown-item>
-              <el-dropdown-item :command="2">金砖国家巴西利亚峰会</el-dropdown-item>
-              <el-dropdown-item :command="3">G20 气候与主权债务联合声明</el-dropdown-item>
+              <el-dropdown-item :command="1">上合组织比什凯克峰会</el-dropdown-item>
+              <el-dropdown-item :command="2">二十国集团迈阿密峰会</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -69,7 +68,7 @@
 
           <div class="source-foot">
             <span v-if="sourceModified" class="dirty-note">原文已修改，如需按新内容覆盖右侧校对请重新解析。</span>
-            <span v-else class="pane-meta">支持 OpenAI 兼容模型与内置外交语义规则双引擎</span>
+            <span v-else class="pane-meta">配置大模型后由模型解析，未配置时使用内置规则</span>
             <el-button type="primary" :disabled="busy" :loading="parsing" @click="handleParse">
               {{ parsing ? '正在解析公报…' : parsedResult ? '重新解析' : '解析公报' }}
             </el-button>
@@ -328,19 +327,18 @@ onMounted(async () => {
   }
 })
 
+// 示例依据公开报道整理，两场会议均未录入示例库，可直接用于演示入库
 const SAMPLES = {
-  1: `2026年上海合作组织数字丝路与绿色能源天津部长级峰会联合公报
-2026年6月18日，上海合作组织成员国代表团在天津举行高级别会议，正式通过《天津数字丝路与清洁能源合作宣言》。
-各方一致同意深化人工智能安全治理与跨境算力基础设施互联，建立上合数字经济联合评测实验室。
-在气候能源领域，成员国承诺加速可再生能源跨境电网联通与低碳氢能标准互认，推动2030年区域绿色转型行动计划落地。`,
-  2: `2026年金砖国家全球南方贸易金融与粮食安全巴西利亚峰会声明
-2026年8月20日，金砖成员国领导人在巴西利亚发表《巴西利亚本币结算与农业韧性联合公报》。
-各方重申扩大本币贸易结算规模与跨境支付体系互联互通，提升多边开发银行对发展中国家的优惠融资支持。
-同时，启动大金砖粮食储备与农业抗旱技术共享倡议，保障全球南方国家粮食供应链稳定。`,
-  3: `2026年二十国集团公正能源转型与主权债务重塑联合声明
-2026年11月12日，二十国集团成员国财政与环境部长在约翰内斯堡举行联合会议，正式发布《G20 可持续融资与气候韧性行动方案》。
-各方承诺在2027年第一季度前完成低收入国家主权债务重组快速审核框架试点，并扩大气候适应专项基金规模。
-同时，建立全球关键矿产绿色供应链透明溯源工作组，推动清洁能源技术向发展中经济体开放转让。`
+  1: `上海合作组织成员国元首理事会会议（比什凯克）
+2026年9月1日，上海合作组织成员国元首理事会会议在吉尔吉斯斯坦比什凯克举行，发表《上海合作组织二十五周年比什凯克宣言》。
+成员国将落实《上合组织未来10年（2026—2035年）发展战略》，提升组织在国际事务中的作用。
+成员国签署应对气候变化合作备忘录，并落实生物多样性保护联合行动计划（2026—2031年）。
+各方支持发展中小企业，扩大区域贸易与投资合作。`,
+  2: `二十国集团领导人第二十一次峰会（迈阿密）
+2026年12月14日至15日，二十国集团领导人第二十一次峰会在美国迈阿密举行，会后发表《多拉尔宣言》，部分成员未签署。
+各方就能源供应链韧性、关键矿产和债务处理形成一定共识。
+会议讨论了人工智能发展与治理，各方立场存在分歧。
+轮值主席国由美国移交英国，下一次峰会将于2027年在曼彻斯特举行。`
 }
 
 const loadSample = (idx) => {
@@ -404,8 +402,7 @@ const handleCommit = async () => {
     ...p,
     code: p.code.trim(),
     title: p.title.trim(),
-    host_city: p.host_city.trim(),
-    year: Number(String(p.start_date).slice(0, 4)) || p.year
+    host_city: p.host_city.trim()
   }
   committing.value = true
   try {
@@ -615,6 +612,8 @@ const handleCommit = async () => {
   flex-shrink: 0;
 }
 .mini-del-btn:hover { color: var(--accent-vermilion); border-color: var(--accent-vermilion); }
+
+.action-edit-meta :deep(.el-date-editor) { width: 100%; }
 
 .action-edit-meta { display: grid; grid-template-columns: 1fr 140px; gap: 8px; }
 

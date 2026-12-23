@@ -1,102 +1,109 @@
-from io import BytesIO
+"""会议跟踪简报（Word）。"""
 from datetime import datetime
+from io import BytesIO
+
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.shared import Pt, RGBColor
+from docx.oxml.ns import qn
+from docx.shared import Cm, Pt, RGBColor
 
 from app.models.entities import AuditLog, Conference
 
+STATUS = {"planned": "筹备中", "ongoing": "进行中", "concluded": "已闭幕"}
+LEVEL = {"summit": "领导人峰会", "ministerial": "部长级", "senior_official": "高官级", "working_group": "工作组"}
+PRIORITY = {"high": "高", "medium": "中", "low": "低"}
+BINDING = {"legally_binding": "法律约束", "politically_binding": "政治承诺", "voluntary": "自愿"}
+RISK = {"green": "绿灯", "yellow": "黄灯", "red": "红灯"}
+RELATION = {"explicit": "文件写入或中方发起", "aligned": "理念契合（课程标注）"}
 
-def build_conference_briefing_docx(conf: Conference, audit_logs: list[AuditLog]) -> BytesIO:
-    doc = Document()
 
-    # 标题区
-    title_p = doc.add_paragraph()
-    title_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run = title_p.add_run("多边外交会议全链路跟踪简报")
-    run.bold = True
-    run.font.size = Pt(18)
-    run.font.color.rgb = RGBColor(0x0B, 0x2A, 0x5B)
+def _new_document() -> Document:
+    document = Document()
+    for name in ("Normal", "Heading 1", "Heading 2"):
+        style = document.styles[name]
+        style.font.name = "Times New Roman"
+        style.element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:eastAsia"), "宋体" if name == "Normal" else "黑体")
+        if name != "Normal":
+            style.font.color.rgb = RGBColor(0, 0, 0)
+    document.styles["Normal"].font.size = Pt(11)
+    return document
 
-    sub_p = doc.add_paragraph()
-    sub_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    sub_run = sub_p.add_run(f"{conf.title}（编号：{conf.code}）")
-    sub_run.bold = True
-    sub_run.font.size = Pt(13)
 
-    meta_p = doc.add_paragraph()
-    meta_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    meta_run = meta_p.add_run(f"生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M')}  |  密级：内部研判参考")
-    meta_run.font.size = Pt(9)
-    meta_run.font.color.rgb = RGBColor(0x66, 0x66, 0x66)
+def _table(document: Document, rows: list[list[str]], widths: list[float], header: bool = True) -> None:
+    """widths 为各列宽度，单位厘米。"""
+    table = document.add_table(rows=0, cols=len(rows[0]), style="Table Grid")
+    table.autofit = False
+    for column, width in zip(table.columns, widths):
+        column.width = Cm(width)
+    for index, row in enumerate(rows):
+        cells = table.add_row().cells
+        for cell, value, width in zip(cells, row, widths):
+            cell.width = Cm(width)
+            run = cell.paragraphs[0].add_run(str(value))
+            run.font.size = Pt(9.5)
+            run.bold = header and index == 0
 
-    # 一、会议基本概况
-    doc.add_heading("一、会议基本概况", level=1)
-    table = doc.add_table(rows=4, cols=4)
-    table.style = "Table Grid"
-    rows_data = [
-        ("所属多边机制", f"{conf.mechanism.name} ({conf.mechanism.code})", "会议级别", conf.level),
-        ("东道国 / 城市", f"{conf.host_country.name_zh} · {conf.host_city}", "举办时间", f"{conf.start_date} 至 {conf.end_date}"),
-        ("核心主题", conf.theme or "-", "会议状态", conf.status),
-        ("议题/成果/行动", f"{len(conf.agendas)} 项议题 / {len(conf.outcome_docs)} 份成果 / {len(conf.action_items)} 项行动", "平均履约率",
-         f"{round(sum(a.progress_pct for a in conf.action_items) / len(conf.action_items), 1) if conf.action_items else 0}%"),
-    ]
-    for r_idx, row in enumerate(rows_data):
-        for c_idx, val in enumerate(row):
-            table.cell(r_idx, c_idx).text = str(val)
 
-    if conf.summary:
-        doc.add_paragraph(f"战略背景与摘要：{conf.summary}")
+def build_conference_briefing_docx(conference: Conference, logs: list[AuditLog]) -> BytesIO:
+    document = _new_document()
+    docs, actions = conference.outcome_docs, conference.action_items
+    average = round(sum(a.progress_pct for a in actions) / len(actions), 1) if actions else 0
 
-    # 二、核心议题与成果文件
-    doc.add_heading("二、核心议题与成果文件清单", level=1)
-    for idx, ag in enumerate(conf.agendas, start=1):
-        p = doc.add_paragraph()
-        r = p.add_run(f"{idx}. [{ag.domain}] {ag.title}（优先级：{ag.priority}）")
-        r.bold = True
-        if ag.description:
-            doc.add_paragraph(f"   讨论要点：{ag.description}")
+    for content, size, bold in (
+        ("多边外交会议跟踪简报", 18, True),
+        (conference.title, 13, True),
+        (f"会议编号 {conference.code}    生成时间 {datetime.now():%Y-%m-%d %H:%M}", 9, False),
+    ):
+        paragraph = document.add_paragraph()
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = paragraph.add_run(content)
+        run.bold = bold
+        run.font.size = Pt(size)
 
-    if conf.outcome_docs:
-        doc.add_heading("主要成果文件", level=2)
-        for d in conf.outcome_docs:
-            p = doc.add_paragraph(style="List Bullet")
-            p.add_run(f"{d.title}（文号：{d.doc_no}，约束力：{d.binding_level}，通过日：{d.adopted_date}）").bold = True
-            if d.summary:
-                p.add_run(f"\n摘要：{d.summary}")
+    document.add_heading("一、会议概况", level=1)
+    _table(document, [
+        ["所属机制", f"{conference.mechanism.name}（{conference.mechanism.code}）", "级别", LEVEL[conference.level]],
+        ["东道国与城市", f"{conference.host_country.name_zh}，{conference.host_city}", "会期", f"{conference.start_date} 至 {conference.end_date}"],
+        ["主题", conference.theme or "未登记", "状态", STATUS[conference.status]],
+        ["参会国", f"{len(conference.participants)} 个", "平均履约率", f"{average}%"],
+    ], [2.8, 5.2, 2.4, 4.8], header=False)
+    if conference.summary:
+        document.add_paragraph()
+        document.add_paragraph(conference.summary)
 
-    # 三、落实行动与红黄绿灯风险评估
-    doc.add_heading("三、落实行动与红黄绿灯履约追踪", level=1)
-    if conf.action_items:
-        act_table = doc.add_table(rows=1, cols=6)
-        act_table.style = "Table Grid"
-        headers = ["行动编号", "落实行动内容", "牵头机构", "截止日期", "进度", "风险灯"]
-        for i, h in enumerate(headers):
-            act_table.cell(0, i).text = h
-        risk_cn = {"green": "绿灯(正常)", "yellow": "黄灯(关注)", "red": "红灯(预警)"}
-        for act in conf.action_items:
-            row_cells = act_table.add_row().cells
-            row_cells[0].text = act.code
-            row_cells[1].text = act.title
-            row_cells[2].text = act.lead_agency
-            row_cells[3].text = str(act.due_date)
-            row_cells[4].text = f"{act.progress_pct}%"
-            row_cells[5].text = risk_cn.get(act.risk_level, act.risk_level)
+    document.add_heading("二、议题与成果文件", level=1)
+    for number, agenda in enumerate(conference.agendas, start=1):
+        document.add_paragraph().add_run(f"{number}. {agenda.title}（{agenda.domain}，优先级{PRIORITY[agenda.priority]}）").bold = True
+        if agenda.description:
+            document.add_paragraph(agenda.description)
+        for doc in agenda.outcome_docs:
+            document.add_paragraph(f"{doc.title}，{doc.adopted_date} 通过，{BINDING[doc.binding_level]}。{doc.summary or ''}", style="List Bullet")
+        if not agenda.outcome_docs:
+            document.add_paragraph("尚未形成成果文件。", style="List Bullet")
+
+    document.add_heading("三、中国方案与多边合作", level=1)
+    links = [(link.initiative.name, RELATION[link.relation_type], doc.title) for doc in docs for link in doc.initiative_links]
+    if links:
+        _table(document, [["中国方案", "关联方式", "成果文件"], *map(list, links)], [4.2, 4.2, 6.8])
     else:
-        doc.add_paragraph("当前会议暂无登记的落实行动项。")
+        document.add_paragraph("本次会议成果暂未标注与中国方案的关联。")
 
-    # 四、近期审计追踪记录
-    doc.add_heading("四、近期全链路审计追踪记录", level=1)
-    if audit_logs:
-        for log in audit_logs[:10]:
-            doc.add_paragraph(
-                f"[{log.created_at.strftime('%Y-%m-%d %H:%M')}] ({log.actor_username}) {log.detail or log.new_value}",
-                style="List Bullet",
-            )
+    document.add_heading("四、落实行动", level=1)
+    if actions:
+        _table(document, [
+            ["行动", "牵头机构", "截止日期", "进度", "风险"],
+            *[[a.title, a.lead_agency, str(a.due_date), f"{a.progress_pct}%", RISK[a.risk_level]] for a in actions],
+        ], [6.4, 4.0, 2.4, 1.2, 1.2])
     else:
-        doc.add_paragraph("暂无近期变更审计记录。")
+        document.add_paragraph("暂无落实行动。")
+
+    document.add_heading("五、近期操作记录", level=1)
+    for entry in logs:
+        document.add_paragraph(f"{entry.created_at:%Y-%m-%d %H:%M}  {entry.actor_username}  {entry.detail or entry.new_value or ''}", style="List Bullet")
+    if not logs:
+        document.add_paragraph("暂无记录。")
 
     buffer = BytesIO()
-    doc.save(buffer)
+    document.save(buffer)
     buffer.seek(0)
     return buffer

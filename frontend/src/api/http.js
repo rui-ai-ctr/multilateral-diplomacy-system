@@ -33,7 +33,11 @@ http.interceptors.response.use(
       let msg = detail
       if (Array.isArray(detail)) {
         // FastAPI 422 校验错误
-        msg = detail.map((d) => `${(d.loc || []).slice(1).join('.')}: ${d.msg}`).join('；')
+        msg = detail.map((d) => {
+          const field = (d.loc || []).slice(1).join('.')
+          const text = String(d.msg).replace(/^Value error, /, '')
+          return field ? `${field}：${text}` : text
+        }).join('；')
       } else if (typeof detail !== 'string') {
         msg = JSON.stringify(detail)
       }

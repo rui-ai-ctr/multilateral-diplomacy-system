@@ -1,125 +1,97 @@
+"""会议台账 Excel 模板与批量导入。逐行校验，单行出错不影响其他行。"""
 from datetime import date, datetime
 from io import BytesIO
+from zipfile import BadZipFile
+
+from fastapi import HTTPException
 from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
+from openpyxl.utils.exceptions import InvalidFileException
+from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.entities import AuditLog, Conference, Country, Mechanism
+from app.models.entities import Conference, ConferenceParticipant, Country, Mechanism, User
+from app.schemas.diplomacy import ConferenceCreate
+from app.services.crud import log
 
-
-TEMPLATE_HEADERS = [
-    "会议编号(code)",
-    "所属机制代码(mechanism_code)",
-    "会议全称(title)",
-    "会议主题(theme)",
-    "东道国ISO代码(host_iso)",
-    "举办城市(host_city)",
-    "开始日期(YYYY-MM-DD)",
-    "结束日期(YYYY-MM-DD)",
-    "状态(planned/ongoing/concluded)",
-    "级别(summit/ministerial/senior_official)",
-    "会议摘要(summary)",
+HEADERS = [
+    "会议编号", "机制代码", "会议全称", "会议主题", "东道国代码(三位)", "举办城市",
+    "开始日期", "结束日期", "状态(planned/ongoing/concluded)", "级别(summit/ministerial/senior_official/working_group)", "会议摘要",
+]
+SAMPLE = [
+    "SCO-2026-KGZ", "SCO", "上海合作组织成员国元首理事会会议（比什凯克）", "上合组织成立25周年", "KGZ", "比什凯克",
+    "2026-09-01", "2026-09-01", "concluded", "summit", "发表《上海合作组织二十五周年比什凯克宣言》。",
 ]
 
 
 def generate_conference_excel_template() -> BytesIO:
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "会议台账导入模板"
-    ws.append(TEMPLATE_HEADERS)
-    ws.append([
-        "SCO-2025-CHN",
-        "SCO",
-        "上海合作组织成员国元首理事会第二十五次会议（天津）",
-        "弘扬上海精神：上合组织在行动",
-        "CHN",
-        "天津",
-        "2025-09-01",
-        "2025-09-02",
-        "concluded",
-        "summit",
-        "中国作为轮值主席国主办，聚焦安全协作、数字丝路与可持续发展。",
-    ])
-    buf = BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    return buf
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "会议台账"
+    sheet.append(HEADERS)
+    sheet.append(SAMPLE)
+    for index in range(1, len(HEADERS) + 1):
+        sheet.cell(1, index).font = Font(bold=True)
+        sheet.column_dimensions[get_column_letter(index)].width = 24
+    sheet.freeze_panes = "A2"
+    buffer = BytesIO()
+    workbook.save(buffer)
+    buffer.seek(0)
+    return buffer
 
 
-def _parse_date(val) -> date:
-    if isinstance(val, datetime):
-        return val.date()
-    if isinstance(val, date):
-        return val
-    return date.fromisoformat(str(val).strip()[:10])
+def _cell(value) -> str:
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    return "" if value is None else str(value).strip()
 
 
-def import_conferences_from_excel(db: Session, file_bytes: bytes, actor_username: str) -> dict:
-    wb = load_workbook(filename=BytesIO(file_bytes), data_only=True)
-    ws = wb.active
+def import_conferences_from_excel(db: Session, content: bytes, user: User) -> dict:
+    try:
+        sheet = load_workbook(BytesIO(content), data_only=True).active
+    except (BadZipFile, InvalidFileException, KeyError, OSError) as exc:
+        raise HTTPException(status_code=400, detail="文件无法读取，请使用下载的模板填写后上传") from exc
 
-    mech_by_code = {m.code.upper(): m.id for m in db.query(Mechanism).all()}
-    country_by_iso = {c.iso_code.upper(): c.id for c in db.query(Country).all()}
+    mechanisms = dict(db.execute(select(Mechanism.code, Mechanism.id)).all())
+    countries = dict(db.execute(select(Country.iso_code, Country.id)).all())
+    known_codes = set(db.scalars(select(Conference.code)))
+    created, skipped, errors = 0, 0, []
 
-    created = 0
-    skipped = 0
-    errors: list[str] = []
-
-    for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
-        if not row or not any(row):
+    for number, row in enumerate(sheet.iter_rows(min_row=2, max_col=len(HEADERS), values_only=True), start=2):
+        cells = [_cell(v) for v in row] + [""] * (len(HEADERS) - len(row))
+        if not any(cells):
+            continue
+        code, mechanism, title, theme, iso, city, start, end, status, level, summary = cells
+        if code in known_codes:
+            skipped += 1
+            continue
+        if mechanism.upper() not in mechanisms:
+            errors.append(f"第 {number} 行：未知机制代码 {mechanism or '（空）'}")
+            continue
+        if iso.upper() not in countries:
+            errors.append(f"第 {number} 行：未知国家代码 {iso or '（空）'}")
             continue
         try:
-            code = str(row[0]).strip()
-            mech_code = str(row[1]).strip().upper()
-            title = str(row[2]).strip()
-            theme = str(row[3] or "").strip()
-            host_iso = str(row[4]).strip().upper()
-            host_city = str(row[5]).strip()
-            start_d = _parse_date(row[6])
-            end_d = _parse_date(row[7])
-            status = str(row[8] or "concluded").strip()
-            level = str(row[9] or "summit").strip()
-            summary = str(row[10] or "").strip()
-
-            if db.query(Conference).filter(Conference.code == code).first():
-                skipped += 1
-                continue
-            if mech_code not in mech_by_code:
-                errors.append(f"第{row_idx}行：未知机制代码 {mech_code}")
-                continue
-            if host_iso not in country_by_iso:
-                errors.append(f"第{row_idx}行：未知国家ISO代码 {host_iso}")
-                continue
-
-            conf = Conference(
-                mechanism_id=mech_by_code[mech_code],
-                code=code,
-                title=title,
-                theme=theme,
-                host_country_id=country_by_iso[host_iso],
-                host_city=host_city,
-                start_date=start_d,
-                end_date=end_d,
-                year=start_d.year,
-                status=status if status in {"planned", "ongoing", "concluded"} else "concluded",
-                level=level if level in {"summit", "ministerial", "senior_official", "working_group"} else "summit",
-                summary=summary,
+            payload = ConferenceCreate(
+                mechanism_id=mechanisms[mechanism.upper()], host_country_id=countries[iso.upper()], code=code, title=title,
+                theme=theme, host_city=city, start_date=start, end_date=end, status=status or "concluded",
+                level=level or "summit", summary=summary or None,
             )
-            db.add(conf)
-            created += 1
-        except Exception as exc:
-            errors.append(f"第{row_idx}行解析失败：{exc}")
+        except ValidationError as exc:
+            field = ".".join(map(str, exc.errors()[0]["loc"])) or "日期"
+            errors.append(f"第 {number} 行：{field} 填写不正确")
+            continue
+        conference = Conference(**payload.model_dump())
+        conference.participants = [ConferenceParticipant(country_id=payload.host_country_id)]
+        db.add(conference)
+        known_codes.add(code)
+        created += 1
 
-    if created > 0:
-        db.add(
-            AuditLog(
-                entity_type="conference",
-                entity_id=None,
-                action_type="IMPORT",
-                actor_username=actor_username,
-                old_value=None,
-                new_value=f"created={created}, skipped={skipped}",
-                detail=f"Excel 批量导入会议台账：成功新增 {created} 场，跳过重复 {skipped} 场。",
-            )
-        )
+    if created:
+        log(db, user, "conference", None, "IMPORT", f"Excel 导入会议 {created} 场，跳过重复 {skipped} 场，出错 {len(errors)} 行", new=f"created={created}")
     db.commit()
     return {"created": created, "skipped": skipped, "errors": errors}

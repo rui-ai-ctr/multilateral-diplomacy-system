@@ -89,6 +89,9 @@
           <button type="button" :class="{ active: activePanel === 'risks' }" @click="activePanel = 'risks'">
             落实行动风险 ({{ displayedRiskItems.length }})
           </button>
+          <button type="button" :class="{ active: activePanel === 'alerts' }" @click="activePanel = 'alerts'">
+            待处置预警 ({{ openAlerts.length }})
+          </button>
           <button type="button" :class="{ active: activePanel === 'logs' }" @click="activePanel = 'logs'">
             操作审计日志 ({{ filteredLogs.length }})
           </button>
@@ -102,6 +105,13 @@
           <label class="overdue-toggle">
             <input type="checkbox" v-model="onlyOverdue" />
             <span>仅看已逾期</span>
+          </label>
+        </div>
+
+        <div v-else-if="activePanel === 'alerts'" class="bar-right">
+          <label class="overdue-toggle">
+            <input type="checkbox" v-model="showHandled" />
+            <span>同时显示已处置 ({{ alerts.length - openAlerts.length }})</span>
           </label>
         </div>
 
@@ -126,7 +136,7 @@
         <el-table-column label="状态" width="96">
           <template #default="{ row }">
             <span class="risk-tag" :class="row.risk_level">
-              <i></i>{{ row.days_remaining < 0 ? '已逾期' : riskLabel(row.risk_level) }}
+              <i></i>{{ stateLabel(row) }}
             </span>
           </template>
         </el-table-column>
@@ -144,7 +154,8 @@
           <template #default="{ row }">
             <div class="cell-stack">
               <time :datetime="row.due_date">{{ row.due_date }}</time>
-              <span :class="{ 'txt-red': row.days_remaining < 0, 'txt-amber': row.days_remaining >= 0 && row.days_remaining <= 14 }">
+              <span v-if="row.status === 'completed'">已办结</span>
+              <span v-else :class="{ 'txt-red': row.days_remaining < 0, 'txt-amber': row.days_remaining >= 0 && row.days_remaining <= 14 }">
                 {{ row.days_remaining < 0 ? `逾期 ${Math.abs(row.days_remaining)} 天` : `剩余 ${row.days_remaining} 天` }}
               </span>
             </div>
@@ -163,8 +174,47 @@
         <el-table-column label="处置" width="84" align="right">
           <template #default="{ row }">
             <router-link class="dispose-link" :to="{ path: `/trace/${row.conference_id}`, query: { actionId: row.id } }">
-              去处置 →
+              {{ row.status === 'completed' ? '查看' : '去处置' }} →
             </router-link>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <!-- 预警单：由巡检生成，人工处置后关闭 -->
+      <el-table
+        v-else-if="activePanel === 'alerts'"
+        :data="displayedAlerts"
+        row-key="id"
+        v-loading="alertLoading"
+        class="swiss-table"
+        empty-text="没有待处置的预警，可执行一次风险巡检"
+      >
+        <el-table-column label="级别" width="96">
+          <template #default="{ row }"><span class="risk-tag" :class="row.risk_level"><i></i>{{ riskLabel(row.risk_level) }}</span></template>
+        </el-table-column>
+        <el-table-column label="落实行动" min-width="250">
+          <template #default="{ row }">
+            <div class="cell-stack">
+              <strong>{{ row.action_title }}</strong>
+              <span>{{ row.mechanism_code }}，{{ row.lead_agency }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="reason" label="触发原因" min-width="180" />
+        <el-table-column label="触发时间" width="168"><template #default="{ row }">{{ formatLocalTime(row.created_at) }}</template></el-table-column>
+        <el-table-column label="处置情况" min-width="230">
+          <template #default="{ row }">
+            <div v-if="row.handled_at" class="cell-stack">
+              <strong>{{ row.handle_note }}</strong>
+              <span>{{ row.handled_by || '系统' }}，{{ formatLocalTime(row.handled_at) }}</span>
+            </div>
+            <span v-else class="txt-red">待处置</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="140" align="right">
+          <template #default="{ row }">
+            <el-button v-if="auth.canWrite && !row.handled_at" size="small" link @click="handleAlert(row)">处置</el-button>
+            <router-link class="dispose-link" :to="{ path: `/trace/${row.conference_id}`, query: { actionId: row.action_id } }">溯源</router-link>
           </template>
         </el-table-column>
       </el-table>
@@ -178,7 +228,7 @@
         class="swiss-table"
         empty-text="没有符合条件的审计日志"
       >
-        <el-table-column label="时间（UTC+8）" width="168">
+        <el-table-column label="时间" width="168">
           <template #default="{ row }">
             <time :datetime="row.created_at">{{ formatLocalTime(row.created_at) }}</time>
           </template>
@@ -211,7 +261,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { createChart, disposeChart } from '@/utils/chartTheme'
@@ -228,6 +278,9 @@ const allRiskItems = shallowRef([])
 const riskItems = ref([])
 const auditLogs = ref([])
 const riskLoading = ref(false)
+const alerts = ref([])
+const alertLoading = ref(false)
+const showHandled = ref(false)
 const logLoading = ref(false)
 const riskKeyword = ref('')
 const riskMechanism = ref('')
@@ -246,21 +299,21 @@ let timelineChart = null
 let pulseTimer = 0
 
 const riskLabel = (r) => ({ red: '红灯', yellow: '黄灯', green: '绿灯' }[r] || r)
+const STATE_LABELS = { completed: '已完成', delayed: '已逾期' }
+const stateLabel = (row) => STATE_LABELS[row.status] || riskLabel(row.risk_level)
+// 列表先列待处理的行动，已完成的排在最后
+const openFirst = (rows) => [...rows.filter((r) => r.status !== 'completed'), ...rows.filter((r) => r.status === 'completed')]
 
 const formatLocalTime = (iso) => {
   if (!iso) return ''
-  const normalized = /Z$|[+-]\d{2}:\d{2}$/.test(iso) ? iso : `${iso}Z`
-  const dt = new Date(normalized)
-  if (Number.isNaN(dt.getTime())) return iso.replace('T', ' ').slice(0, 19)
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`
+  return iso.replace('T', ' ').slice(0, 19)
 }
 
 const riskMechOptions = computed(() => [...new Set(riskItems.value.map((r) => r.mechanism_code).filter(Boolean))].sort())
 const displayedRiskItems = computed(() => {
   const kw = riskKeyword.value.trim().toLowerCase()
   return riskItems.value.filter((r) => {
-    if (onlyOverdue.value && !(r.days_remaining < 0)) return false
+    if (onlyOverdue.value && r.status !== 'delayed') return false
     if (riskMechanism.value && r.mechanism_code !== riskMechanism.value) return false
     if (!kw) return true
     return [r.title, r.conference_title, r.lead_agency, r.mechanism_code]
@@ -283,7 +336,7 @@ const exportRiskCsv = () => {
   const headers = ['风险等级', '机制', '所属会议', '落实行动', '牵头机构', '截止日期', '剩余天数', '当前进度(%)']
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
   const rows = displayedRiskItems.value.map((r) => [
-    r.days_remaining < 0 ? '已逾期' : riskLabel(r.risk_level),
+    stateLabel(r),
     r.mechanism_code || '',
     r.conference_title || '',
     r.title || '',
@@ -427,7 +480,7 @@ const loadRisks = async () => {
     const res = await http.get('/audit/risks', { params: activeRisk.value ? { risk_level: activeRisk.value } : {} })
     if (request === riskRequest) {
       Object.assign(summary, res.summary)
-      riskItems.value = res.items
+      riskItems.value = openFirst(res.items)
       if (!activeRisk.value) {
         allRiskItems.value = res.items
         renderTimeline()
@@ -454,8 +507,41 @@ const loadLogs = async () => {
   }
 }
 
+const openAlerts = computed(() => alerts.value.filter((a) => !a.handled_at))
+const displayedAlerts = computed(() => (showHandled.value ? alerts.value : openAlerts.value))
+const loadAlerts = async () => {
+  alertLoading.value = true
+  try {
+    alerts.value = await http.get('/audit/alerts')
+  } catch {
+    // 错误提示由 http 拦截器统一处理
+  } finally {
+    alertLoading.value = false
+  }
+}
+const handleAlert = async (row) => {
+  let note
+  try {
+    ({ value: note } = await ElMessageBox.prompt(`${row.action_title}（${row.reason}）`, '填写处置意见', {
+      confirmButtonText: '确认处置',
+      cancelButtonText: '取消',
+      inputPlaceholder: '例如：已致函牵头机构，下月提交补充计划',
+      inputValidator: (v) => (v || '').trim().length >= 2 || '请填写处置意见'
+    }))
+  } catch {
+    return
+  }
+  try {
+    await http.post(`/audit/alerts/${row.id}/handle`, { note: note.trim() })
+    ElMessage.success('预警已处置并记入审计日志')
+    await Promise.all([loadAlerts(), loadLogs()])
+  } catch {
+    // 错误提示由 http 拦截器统一处理
+  }
+}
+
 const loadAll = async () => {
-  await Promise.all([loadRisks(), loadLogs()])
+  await Promise.all([loadRisks(), loadLogs(), loadAlerts()])
 }
 
 const filterRisk = (lvl) => {
@@ -472,7 +558,7 @@ const triggerRiskScan = async () => {
   try {
     const res = await http.post('/audit/risk-scan')
     ElMessage.success(
-      `风险巡检完成：共扫描 ${res.total_scanned} 项，红灯 ${res.red_count} / 黄灯 ${res.yellow_count} / 绿灯 ${res.green_count}`
+      `风险巡检完成：共扫描 ${res.total_scanned} 项，红灯 ${res.red_count}、黄灯 ${res.yellow_count}，新增预警 ${res.new_alerts} 条`
     )
     activeRisk.value = ''
     await loadAll()

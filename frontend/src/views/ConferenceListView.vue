@@ -47,7 +47,7 @@
           <el-option v-for="m in mechanisms" :key="m.id" :label="`${m.code} · ${m.name}`" :value="m.id" />
         </el-select>
         <el-select v-model="filters.year" aria-label="会议年份" clearable placeholder="全部年份" class="w-year" @change="fetchConferences">
-          <el-option v-for="y in [2026, 2025, 2024, 2023, 2022]" :key="y" :label="`${y} 年`" :value="y" />
+          <el-option v-for="y in yearOptions" :key="y" :label="`${y} 年`" :value="y" />
         </el-select>
         <el-input
           v-model="filters.keyword"
@@ -176,6 +176,8 @@
           <div><dt>东道国与城市</dt><dd>{{ previewRow.host_country_name }} · {{ previewRow.host_city }}</dd></div>
           <div><dt>举办会期</dt><dd>{{ previewRow.start_date }} 至 {{ previewRow.end_date }}</dd></div>
           <div><dt>当前状态</dt><dd>{{ statusLabels[previewRow.status] || previewRow.status }}</dd></div>
+          <div><dt>会议级别</dt><dd>{{ CONFERENCE_LEVEL[previewRow.level] }}</dd></div>
+          <div><dt>参会国</dt><dd>{{ previewRow.participant_count }} 个</dd></div>
           <div><dt>业务链路规模</dt><dd>{{ previewRow.agenda_count }} 议题 · {{ previewRow.doc_count }} 成果 · {{ previewRow.action_count }} 行动</dd></div>
           <div v-if="previewRow.theme"><dt>核心主题</dt><dd>{{ previewRow.theme }}</dd></div>
           <div v-if="previewRow.summary"><dt>会议摘要</dt><dd class="summary-text">{{ previewRow.summary }}</dd></div>
@@ -204,7 +206,7 @@
         :closable="false"
         show-icon
         class="edit-notice"
-        title="编号、机制、东道国与日期为台账主键信息，创建后不可修改；可更新名称、主题、城市、状态与摘要。"
+        title="会议编号、所属机制与东道国创建后不可修改，其余信息均可更新。"
       />
       <el-form ref="formRef" :model="form" :rules="formRules" :disabled="submitting" label-position="top" class="dialog-form">
         <el-form-item label="会议编号" prop="code">
@@ -235,7 +237,6 @@
             type="date"
             value-format="YYYY-MM-DD"
             placeholder="选择开始日期"
-            :disabled="isEdit"
             style="width: 100%"
             @change="formRef?.validateField('end_date').catch(() => {})"
           />
@@ -246,11 +247,15 @@
             type="date"
             value-format="YYYY-MM-DD"
             placeholder="选择结束日期"
-            :disabled="isEdit"
             style="width: 100%"
           />
         </el-form-item>
-        <el-form-item label="会议状态" class="full-width">
+        <el-form-item label="会议级别">
+          <el-select v-model="form.level" style="width: 100%">
+            <el-option v-for="(label, value) in CONFERENCE_LEVEL" :key="value" :label="label" :value="value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="会议状态">
           <el-radio-group v-model="form.status">
             <el-radio-button value="planned">筹备中</el-radio-button>
             <el-radio-button value="ongoing">进行中</el-radio-button>
@@ -277,6 +282,7 @@ import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { downloadFile } from '@/utils/download'
 import { useTweenNumber } from '@/utils/tween'
+import { CONFERENCE_LEVEL, CONFERENCE_STATUS } from '@/utils/labels'
 
 const route = useRoute()
 const auth = useAuthStore()
@@ -297,8 +303,10 @@ const sortBy = ref('date_desc')
 const previewOpen = ref(false)
 const previewRow = shallowRef(null)
 
-const opColumnWidth = computed(() => (auth.isAdmin ? 204 : auth.canWrite ? 168 : 112))
-const statusLabels = { planned: '筹备中', ongoing: '进行中', concluded: '已闭幕' }
+const opColumnWidth = computed(() => (auth.isAdmin ? 224 : auth.canWrite ? 176 : 120))
+const statusLabels = CONFERENCE_STATUS
+// 年份取自全部会议，不随当前筛选变化
+const yearOptions = ref([])
 const statusTabs = [
   { value: '', label: '全部' },
   { value: 'planned', label: '筹备中' },
@@ -318,10 +326,11 @@ const displayedConferences = computed(() => {
 
 const coveredMechanisms = computed(() => new Set(displayedConferences.value.map((c) => c.mechanism_id)).size)
 const totalDocs = computed(() => displayedConferences.value.reduce((s, c) => s + (Number(c.doc_count) || 0), 0))
+// 按行动数加权，与概览页口径一致；没有行动的会议不参与平均
 const avgFulfillment = computed(() => {
-  if (!displayedConferences.value.length) return 0
-  const sum = displayedConferences.value.reduce((s, c) => s + (Number(c.avg_progress_pct) || 0), 0)
-  return Math.round(sum / displayedConferences.value.length)
+  const rows = displayedConferences.value
+  const actions = rows.reduce((n, c) => n + c.action_count, 0)
+  return actions ? Math.round(rows.reduce((n, c) => n + c.avg_progress_pct * c.action_count, 0) / actions) : 0
 })
 
 const tweenTotal = useTweenNumber(() => displayedConferences.value.length)
@@ -340,7 +349,6 @@ const defaultForm = () => ({
   host_city: '',
   start_date: '',
   end_date: '',
-  year: new Date().getFullYear(),
   status: 'planned',
   level: 'summit',
   summary: ''
@@ -375,7 +383,8 @@ const fetchConferences = async () => {
   loading.value = true
   try {
     const rows = await http.get('/conferences', { params: { ...filters } })
-    if (request === conferenceRequest) conferences.value = rows
+    if (request !== conferenceRequest) return
+    conferences.value = rows
   } catch {
     // 错误提示由 http 拦截器统一处理
   } finally {
@@ -414,7 +423,6 @@ const openEdit = (row) => {
     host_city: row.host_city,
     start_date: row.start_date,
     end_date: row.end_date,
-    year: row.year,
     status: row.status,
     level: row.level,
     summary: row.summary || ''
@@ -440,6 +448,9 @@ const submitForm = async () => {
         title: form.title.trim(),
         theme: form.theme,
         host_city: form.host_city.trim(),
+        start_date: form.start_date,
+        end_date: form.end_date,
+        level: form.level,
         status: form.status,
         summary: form.summary
       })
@@ -449,8 +460,7 @@ const submitForm = async () => {
         ...form,
         code: form.code.trim(),
         title: form.title.trim(),
-        host_city: form.host_city.trim(),
-        year: Number(String(form.start_date).slice(0, 4)) || new Date().getFullYear()
+        host_city: form.host_city.trim()
       })
       ElMessage.success('会议已创建并记入审计日志')
     }
@@ -526,9 +536,10 @@ onMounted(async () => {
   if (route.query.year) filters.year = Number(route.query.year) || null
   fetchConferences()
   try {
-    const [m, c] = await Promise.all([http.get('/conferences/mechanisms'), http.get('/countries')])
+    const [m, c, all] = await Promise.all([http.get('/conferences/mechanisms'), http.get('/countries'), http.get('/analytics/dashboard')])
     mechanisms.value = m
     countries.value = c
+    yearOptions.value = all.by_year.map((y) => y.year).sort((a, b) => b - a)
     if (!dialogVisible.value) Object.assign(form, defaultForm())
   } catch {
     // 错误提示由 http 拦截器统一处理

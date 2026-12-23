@@ -24,6 +24,9 @@
             <span>{{ scopedSoon.length }} 项即将到期</span>
             <el-icon><Right /></el-icon>
           </router-link>
+          <router-link v-if="hostedByChina" class="china" to="/china">
+            <span>其中中国主办 <b>{{ hostedByChina }}</b> 场，查看中国方案落地情况</span><el-icon><Right /></el-icon>
+          </router-link>
         </template>
         <div v-else class="empty">
           <h1 id="overview-title">{{ loading ? '正在读取会议数据' : '会议数据暂时无法读取' }}</h1>
@@ -132,7 +135,9 @@ const CITY = {
   约翰内斯堡: [28.05, -26.2], 庆州: [129.22, 35.86], 里约热内卢: [-43.2, -22.91], 利马: [-77.04, -12.05],
   巴库: [49.87, 40.41], 喀山: [49.11, 55.79], 万象: [102.63, 17.97], 纽约: [-74.01, 40.71],
   北京: [116.4, 39.9], 阿斯塔纳: [71.43, 51.13], 迪拜: [55.27, 25.2], 旧金山: [-122.42, 37.77],
-  新德里: [77.21, 28.61], 巴厘岛: [115.17, -8.8]
+  新德里: [77.21, 28.61], 巴厘岛: [115.17, -8.8], 西安: [108.94, 34.34], 天津: [117.2, 39.08], 长沙: [112.94, 28.23],
+  深圳: [114.06, 22.54], 吉隆坡: [101.69, 3.14], 贝伦: [-48.5, -1.45], 安塔利亚: [30.71, 36.9], 布拉柴维尔: [15.27, -4.27],
+  亚的斯亚贝巴: [38.75, 9.02], 曼彻斯特: [-2.24, 53.48], 比什凯克: [74.59, 42.87], 迈阿密: [-80.19, 25.76]
 }
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -149,6 +154,8 @@ const yearIndex = computed(() => years.value.indexOf(year.value) + 1)
 const yearSpan = computed(() => years.value.length > 1 ? `${years.value.at(-1)} – ${years.value[0]}` : years.value[0])
 const byId = computed(() => new Map((conferences.value || []).map((c) => [c.id, c])))
 const meetings = computed(() => (conferences.value || []).filter((c) => !year.value || c.year === year.value))
+
+const hostedByChina = computed(() => meetings.value.filter((c) => c.host_country_name === '中国').length)
 
 // ---------- 行动 ----------
 const clampPct = (n) => Math.min(100, Math.max(0, Number(n) || 0))
@@ -334,7 +341,10 @@ const entries = computed(() => {
     { no: '03', to: '/trace', label: '履约溯源', count: tell(commitments.value?.length, '项承诺') },
     { no: '04', to: '/ai-parser', label: '公报解析', count: 'AI 拆解' },
     { no: '05', to: '/radar', label: '机制对比', count: tell(stats.value?.kpi.mechanism_count, '大机制') },
-    { no: '06', to: '/audit-risk', label: '风险审计', count: tell(commitments.value && overdue.value.length, '项逾期'), alert: overdue.value.length > 0 }
+    { no: '06', to: '/audit-risk', label: '风险审计', count: tell(commitments.value && overdue.value.length, '项逾期'), alert: overdue.value.length > 0 },
+    { no: '07', to: '/activities', label: '外交活动', count: tell(stats.value?.kpi.activity_count, '项') },
+    { no: '08', to: '/china', label: '中国方案', count: '7 项倡议' },
+    { no: '09', to: '/queries', label: '核心查询', count: '12 条' }
   ]
 })
 
@@ -383,7 +393,7 @@ onBeforeUnmount(() => {
   align-content: center;
   gap: 24px;
   max-width: var(--page-width);
-  height: max(calc(100dvh - var(--mast-height)), 728px);
+  height: max(calc(100dvh - var(--mast-height)), 800px);
   margin: 0 auto;
   padding: 24px var(--page-gutter);
   font-variant-numeric: tabular-nums;
@@ -432,6 +442,9 @@ h2 { font-size: 17px; font-weight: 700; line-height: 1.4; white-space: nowrap; }
 .alert { display: inline-flex; align-items: center; gap: 10px; margin-top: clamp(20px, 3dvh, 32px); font-size: 18px; font-weight: 700; white-space: nowrap; }
 .alert i { font-style: normal; color: var(--ink-3); }
 .alert .el-icon { margin-left: 2px; font-size: 16px; transition: transform var(--dur-fast) var(--ease-out); }
+.china { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: var(--ink-2); font-size: 14px; }
+.china b { color: var(--accent-vermilion); font-size: 16px; }
+.china:hover span { text-decoration: underline; text-underline-offset: 5px; }
 .alert:hover .el-icon { transform: translateX(3px); }
 .alert:hover span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
 
@@ -521,8 +534,8 @@ h2 { font-size: 17px; font-weight: 700; line-height: 1.4; white-space: nowrap; }
 .card-enter-from, .card-leave-to { opacity: 0; transform: translateX(-24px); }
 
 /* ---------- 功能入口：瑞士锐角 ---------- */
-.index { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--border-ink); border-bottom: 1px solid var(--border-hair); }
-.index a { display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 18px 16px; white-space: nowrap; transition: background var(--dur-fast), color var(--dur-fast); }
+.index { display: grid; grid-template-columns: repeat(8, 1fr); border-top: 1px solid var(--border-ink); border-bottom: 1px solid var(--border-hair); }
+.index a { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 18px 12px; white-space: nowrap; transition: background var(--dur-fast), color var(--dur-fast); }
 .index a + a { border-left: 1px solid var(--border-hair); }
 .index strong { font-size: 15px; }
 .no { color: var(--ink-3); font-size: 12px; font-weight: 600; }
@@ -535,6 +548,10 @@ h2 { font-size: 17px; font-weight: 700; line-height: 1.4; white-space: nowrap; }
   .index a:hover span { color: rgba(255, 255, 255, .76); }
 }
 
+@media (max-width: 1640px) {
+  .index a { flex-wrap: wrap; gap: 0 8px; padding: 12px; }
+  .count { flex-basis: 100%; margin: 0; }
+}
 @media (max-width: 1280px) {
   .module { padding: 24px 26px; }
   .stage { padding: 0; }
@@ -550,7 +567,7 @@ h2 { font-size: 17px; font-weight: 700; line-height: 1.4; white-space: nowrap; }
   .tally b { margin-left: 0; }
   .bars { flex: none; height: 110px; }
   .pills button { min-width: 44px; }
-  .index { margin-top: 20px; }
+  .index { margin-top: 20px; grid-template-columns: repeat(4, 1fr); }
   .index a { flex-wrap: wrap; padding: 14px 12px; }
   .count { flex-basis: 100%; margin: 0; }
 }

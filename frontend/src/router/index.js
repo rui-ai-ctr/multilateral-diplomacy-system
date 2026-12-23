@@ -50,6 +50,24 @@ const routes = [
     meta: { title: '风险与审计' }
   },
   {
+    path: '/activities',
+    name: 'Activities',
+    component: () => import('@/views/ActivitiesView.vue'),
+    meta: { title: '外交活动' }
+  },
+  {
+    path: '/china',
+    name: 'China',
+    component: () => import('@/views/ChinaView.vue'),
+    meta: { title: '中国方案' }
+  },
+  {
+    path: '/queries',
+    name: 'Queries',
+    component: () => import('@/views/QueriesView.vue'),
+    meta: { title: '核心查询' }
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/dashboard'
   }
@@ -60,7 +78,7 @@ const router = createRouter({
   routes
 })
 
-const APP_TITLE = '多边外交治理系统 V2.0'
+const APP_TITLE = '多边外交治理系统'
 
 router.beforeEach(async (to) => {
   const auth = useAuthStore()

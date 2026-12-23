@@ -141,12 +141,12 @@ const MIN = 2
 const MAX = 4
 const DEFAULT_CODES = ['G20', 'BRICS', 'COP', 'FOCAC']
 
-// 与后端 /analytics/mechanism-radar 的计算一致
+// 与数据库视图 v_mechanism_radar_metrics 的计算一致
 const FORMULAS = [
-  { name: '议题覆盖度', rule: '治理领域数 × 18 + 议题数 × 4' },
-  { name: '成果产出率', rule: '场均成果文件数 × 38 + 20' },
+  { name: '议题覆盖度', rule: '治理领域数 × 12 + 议题数 × 2.5' },
+  { name: '成果产出率', rule: '场均成果文件数 × 40' },
   { name: '行动履约率', rule: '全部行动的平均进度' },
-  { name: '参与广度', rule: '参会国家数 × 6.5 + 15' },
+  { name: '参与广度', rule: '参会国家数 × 4' },
   { name: '风险可控度', rule: '非红灯行动占全部行动的百分比' }
 ]
 
@@ -240,8 +240,8 @@ const presets = computed(() => {
   const known = (codes) => codes.filter((c) => mechanisms.value.some((m) => m.code === c))
   const top = mechanisms.value.filter((m) => m.action_count).sort((a, b) => b.scores.action_fulfillment - a.scores.action_fulfillment).slice(0, 3)
   return [
-    { name: '核心大国', codes: known(['G20', 'BRICS', 'APEC']) },
-    { name: '区域治理', codes: known(['SCO', 'ASEAN', 'FOCAC']) },
+    { name: '经济治理', codes: known(['G20', 'BRICS', 'APEC']) },
+    { name: '全球南方', codes: known(['BRICS', 'SCO', 'FOCAC', 'C+C5']) },
     { name: '履约前三', codes: top.map((m) => m.code) }
   ]
 })
@@ -429,7 +429,7 @@ button { padding: 0; border: 0; background: none; color: inherit; cursor: pointe
 .key span { margin-right: 12px; }
 .key .late { margin-left: 10px; background: var(--accent-vermilion); }
 
-.dots-grid { display: grid; grid-auto-flow: column; grid-template: repeat(4, 46px) / 1fr 1fr; column-gap: 36px; margin-top: 18px; }
+.dots-grid { display: grid; grid-auto-flow: column; grid-template: repeat(5, 40px) / minmax(0, 1fr) minmax(0, 1fr); column-gap: 36px; margin-top: 18px; }
 .dots-grid li { position: relative; display: flex; align-items: center; min-width: 0; border-top: 1px solid var(--border-hair); font-size: 13px; animation: v5-rise 360ms var(--ease-out) calc(var(--i) * 30ms + 80ms) backwards; }
 /* 整行可点；圆点与场数链接浮在其上 */
 .pick { display: flex; flex: 1; align-items: center; min-width: 0; height: 100%; text-align: left; }
