@@ -29,6 +29,7 @@ body {
   font-family: var(--font-sans);
   font-size: var(--text-body);
   line-height: 1.6;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -85,7 +86,7 @@ svg {
 
 ::selection {
   background: var(--bg-ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 
 :focus-visible {
@@ -126,9 +127,9 @@ svg {
   }
 }
 
-@keyframes v5-flash-vermilion {
+@keyframes v5-flash {
   from {
-    background-color: color-mix(in srgb, var(--accent-vermilion) 20%, #fff);
+    background-color: color-mix(in srgb, var(--accent-ongoing) 45%, var(--bg-surface));
   }
 }
 

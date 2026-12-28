@@ -11,11 +11,13 @@
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE diplomacy_db;
 
--- ---------- 1. 用户（admin / Admin@2026，diplomat / Diplomat@2026，analyst / Analyst@2026） ----------
+-- ---------- 1. 用户（admin / Admin@2026，diplomat / Diplomat@2026，analyst / Analyst@2026，protocol / Protocol@2026，research / Research@2026） ----------
 INSERT INTO users (id, username, full_name, email, hashed_password, role, department, is_active) VALUES
 (1, 'admin', '系统总控管理员', 'admin@example.com', 'pbkdf2_sha256$120000$salt_admin_2026$P6c3FWWhQOgYJLo/5UIAeQybwN1VQZRfuVp7AEtfbS4=', 'admin', '多边外交信息中心', 1),
 (2, 'diplomat', '国际司高级外交官', 'diplomat@example.com', 'pbkdf2_sha256$120000$salt_dip_2026$LuhZOoevzh0rBkfEkHDsQNVxraxIRzG9JJFoxZB51fY=', 'diplomat', '国际经济与多边司', 1),
-(3, 'analyst', '全球治理研究员', 'analyst@example.com', 'pbkdf2_sha256$120000$salt_ana_2026$W2RYiHU6bjHj4U6zH3KaVpvgmasK+5jUSKVGitQLcmU=', 'analyst', '外交战略研究院', 1);
+(3, 'analyst', '全球治理研究员', 'analyst@example.com', 'pbkdf2_sha256$120000$salt_ana_2026$W2RYiHU6bjHj4U6zH3KaVpvgmasK+5jUSKVGitQLcmU=', 'analyst', '外交战略研究院', 1),
+(4, 'protocol', '礼宾与活动协调员', 'protocol@example.com', 'pbkdf2_sha256$120000$salt_pro_2026$LxyeJ/aE4uZY71wAgryTxME5w3maUZCa46j7CZu+/qw=', 'diplomat', '礼宾与会务协调处', 1),
+(5, 'research', '数据统计分析员', 'research@example.com', 'pbkdf2_sha256$120000$salt_res_2026$wKFCXMAlvWYeviYLf9gX0KzNUGKHFuQyJHoUKgTVOIM=', 'analyst', '外交战略研究院', 1);
 
 -- ---------- 2. 多边机制 ----------
 INSERT INTO mechanisms (id, code, name, full_name, category, founded_year, headquarters, description) VALUES

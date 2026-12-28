@@ -1,66 +1,75 @@
-/* V5 白昼瑞士：中性黑白灰 + 唯一强调色国际朱红。 */
+/* 字体随系统打包，离线可用：数字与西文用 Barlow，中文用思源黑体（按字分片，只下载用到的部分） */
+@import '../assets/fonts/noto-sans-sc.css';
+@font-face { font-family: 'Barlow'; src: url('../assets/fonts/barlow-500.woff2') format('woff2'); font-weight: 400 500; font-display: swap; unicode-range: U+0000-00B6, U+00B8-00FF, U+2013; }
+@font-face { font-family: 'Barlow'; src: url('../assets/fonts/barlow-600.woff2') format('woff2'); font-weight: 600; font-display: swap; unicode-range: U+0000-00B6, U+00B8-00FF, U+2013; }
+@font-face { font-family: 'Barlow'; src: url('../assets/fonts/barlow-700.woff2') format('woff2'); font-weight: 700 900; font-display: swap; unicode-range: U+0000-00B6, U+00B8-00FF, U+2013; }
+
+/* 白底、墨色，红色只表示逾期与高风险。圆角收直，靠版面与留白取端庄。 */
 :root {
-  --bg-page: #f6f6f3;
+  --bg-page: #ffffff;
+  --bg-band: #f3f5f8;
   --bg-surface: #ffffff;
-  --bg-ink: #0b0b0c;
-  --border-hair: #e4e4df;
-  --border-ink: #0b0b0c;
-  --ink-1: #0b0b0c;
-  --ink-2: #4a4a48;
-  --ink-3: #6b6b67;
-  --accent-vermilion: #e63312;
-  --accent-amber: #b86b08;
-  --accent-done: #0b0b0c;
+  --bg-ink: #1a2a45;
+  --on-ink: #ffffff;
+  --border-hair: #e1e5ea;
+  --border-ink: #1a2a45;
+  --ink-1: #111c30;
+  --ink-2: #35425a;
+  --ink-3: #5a6579;
+  --accent-land: #1a2a45;
+  --accent-ocean: #33507a;
+  --accent-done: #1f3154;
+  --accent-ongoing: #a9b5c6;
+  --accent-overdue: #a92f24;
+  --accent-overdue-soft: #b23a2e;
+  --accent-amber: #7d5a17;
 
-  /* 双重几何：数据与动效模块用超级圆角，文字与索引用锐角 */
-  --radius-bento: 26px;
-  --radius-stage: 28px;
-  --radius-pill: 999px;
-  --radius-sm: 2px;
-  --radius-md: 2px;
-  --shadow-bento: 0 2px 10px rgba(11, 11, 12, .035), 0 12px 32px rgba(11, 11, 12, .05);
-  --shadow-lift: 0 4px 14px rgba(11, 11, 12, .05), 0 20px 44px rgba(11, 11, 12, .08);
-  --shadow-popover: 0 2px 6px rgba(11, 11, 12, .05), 0 16px 40px rgba(11, 11, 12, .12);
+  --radius-bento: 6px;
+  --radius-stage: 6px;
+  --radius-pill: 6px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --shadow-bento: none;
+  --shadow-lift: 0 4px 14px rgba(16, 28, 48, .08), 0 18px 40px rgba(16, 28, 48, .1);
+  --shadow-popover: 0 2px 6px rgba(16, 28, 48, .08), 0 16px 40px rgba(16, 28, 48, .18);
 
-  --font-sans: 'Helvetica Neue', Helvetica, Inter, Arial, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --font-sans: Barlow, 'Noto Sans SC Variable', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --text-lead: 34px;
   --text-figure: 36px;
   --text-section: 20px;
   --text-body: 14px;
-  --text-meta: 12px;
+  --text-meta: 13px;
 
   --page-width: 1680px;
-  --page-gutter: clamp(28px, 2.6vw, 48px);
-  --mast-height: 56px;
+  --page-gutter: 36px;
+  --mast-height: 72px;
   --z-rail: 100;
   --ease-out: cubic-bezier(.16, 1, .3, 1);
   --dur-fast: 160ms;
   --dur-base: 240ms;
 
-  /* 其余页面与图表仍使用的旧名称，第二阶段改完后删除 */
+  /* 图表与 Element Plus 主题使用的名称 */
   --bg-canvas: var(--bg-surface);
-  --bg-rail: #fafaf8;
-  --bg-mat: #ffffff;
-  --bg-hover: #f6f6f3;
-  --bg-subtle: #f1f1ed;
+  --bg-rail: #f3f5f8;
+  --bg-mat: var(--bg-surface);
+  --bg-hover: #f3f5f8;
+  --bg-subtle: #e6eaef;
   --bg-popover: #ffffff;
-  --border-strong: #cbcbc4;
-  --track: #e4e4df;
+  --border-strong: #b9c1cc;
+  --track: rgba(22, 38, 63, .13);
   --ink-primary: var(--ink-1);
   --ink-secondary: var(--ink-2);
   --ink-muted: var(--ink-3);
-  --data-blue: #0b0b0c;
-  --land-blue: #a9a9a3;
   --accent-diplomatic: var(--ink-1);
-  --accent-diplomatic-hover: #2a2a2d;
-  --accent-diplomatic-soft: #ecece7;
-  --risk-red: #d42c0d;
-  --risk-red-tint: #fdf0ec;
-  --risk-amber: #9c5a06;
+  --accent-diplomatic-hover: #33507a;
+  --accent-diplomatic-soft: #e2e7ee;
+  --risk-red: var(--accent-overdue);
+  --risk-red-tint: #f6e8e5;
+  --risk-amber: var(--accent-amber);
 }
 
 @media (max-width: 850px) {
-  :root { --mast-height: 92px; }
+  :root { --mast-height: 104px; }
 }
 
 @media (max-width: 680px) {
@@ -71,3 +80,4 @@
     --text-section: 18px;
   }
 }
+

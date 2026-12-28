@@ -2,7 +2,7 @@
   <section class="page" aria-labelledby="activity-title">
     <header class="page-head v5-rise">
       <div>
-        <p class="page-kicker">07 / 会议期间与筹备阶段的日程协调</p>
+        <p class="page-kicker">会议期间与筹备阶段的日程协调</p>
         <h1 id="activity-title">外交活动</h1>
       </div>
       <div class="page-actions">

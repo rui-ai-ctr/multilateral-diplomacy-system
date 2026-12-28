@@ -32,7 +32,7 @@
   --el-color-warning-light-9: color-mix(in srgb, var(--el-color-warning), white 90%);
   --el-color-warning-dark-2: color-mix(in srgb, var(--el-color-warning), black 20%);
 
-  --el-color-success: #3a3a38;
+  --el-color-success: var(--accent-land);
   --el-color-success-light-3: color-mix(in srgb, var(--el-color-success), white 30%);
   --el-color-success-light-5: color-mix(in srgb, var(--el-color-success), white 50%);
   --el-color-success-light-7: color-mix(in srgb, var(--el-color-success), white 70%);
@@ -57,7 +57,7 @@
   --el-text-color-placeholder: var(--ink-muted);
 
   --el-border-color: var(--border-strong);
-  --el-border-color-hover: #8c8c86;
+  --el-border-color-hover: #74849a;
   --el-border-color-light: var(--border-hair);
   --el-border-color-lighter: var(--border-hair);
   --el-border-color-extra-light: var(--border-hair);
@@ -68,7 +68,7 @@
   --el-fill-color-extra-light: var(--bg-rail);
   --el-fill-color-blank: var(--bg-canvas);
 
-  --el-overlay-color-lighter: rgba(11, 11, 12, 0.32);
+  --el-overlay-color-lighter: rgba(16, 28, 48, .38);
 
   --el-box-shadow: var(--shadow-popover);
   --el-box-shadow-light: var(--shadow-popover);

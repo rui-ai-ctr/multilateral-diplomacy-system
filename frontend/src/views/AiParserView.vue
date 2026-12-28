@@ -2,7 +2,7 @@
   <section class="v5-page parser-page" aria-labelledby="parser-title">
     <header class="v5-head anim-rise">
       <div>
-        <p class="v5-kicker">04 / 外交公报结构化解析</p>
+        <p class="v5-kicker">外交公报结构化解析</p>
         <h1 id="parser-title">公报解析</h1>
       </div>
       <div class="v5-head-actions">
@@ -110,7 +110,7 @@
 
             <template v-if="activeTab === 'visual'">
               <div class="section-block">
-                <h3>01 / 会议主信息</h3>
+                <h3>会议主信息</h3>
                 <el-form label-position="top" size="small" :disabled="busy || !!commitResult" class="hint-row">
                   <el-form-item label="识别机制">
                     <el-select v-model="parsedResult.mechanism_code" filterable>
@@ -141,7 +141,7 @@
               </div>
 
               <div class="section-block">
-                <h3>02 / 议题、成果与可增删修订行动项</h3>
+                <h3>议题、成果与可增删修订行动项</h3>
                 <p v-if="!parsedResult.agendas?.length" class="pane-meta">本次解析未提取到议题。</p>
                 <article
                   v-for="(ag, ai) in parsedResult.agendas"
@@ -446,8 +446,8 @@ const handleCommit = async () => {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 28px 0 56px;
-  color: var(--ink-1, #0b0b0c);
+  padding: 0 0 40px;
+  color: var(--ink-1);
   font-variant-numeric: tabular-nums;
 }
 
@@ -459,8 +459,8 @@ const handleCommit = async () => {
   gap: 16px;
 }
 
-.v5-kicker { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--ink-3, #6b6b67); }
-.v5-head h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.03em; }
+.v5-kicker { margin: 0; color: var(--ink-3); font-size: 13px; font-weight: 500; }
+.v5-head h1 { margin: 0; font-size: 34px; font-weight: 900; line-height: 1.3; }
 .v5-head-actions { display: flex; align-items: center; gap: 10px; }
 
 /* Stepper */
@@ -470,8 +470,8 @@ const handleCommit = async () => {
   list-style: none;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-top: 1px solid var(--border-hair, #e4e4df);
-  border-bottom: 1px solid var(--border-hair, #e4e4df);
+  border-top: 1px solid var(--border-hair);
+  border-bottom: 1px solid var(--border-hair);
 }
 
 .v5-stepper li {
@@ -480,24 +480,24 @@ const handleCommit = async () => {
   gap: 10px;
   padding: 12px 14px;
   font-size: 13px;
-  color: var(--ink-3, #6b6b67);
+  color: var(--ink-3);
   border-bottom: 2px solid transparent;
   transition: color 180ms ease, border-color 180ms ease;
 }
 
 .v5-stepper li.active {
-  color: var(--ink-1, #0b0b0c);
+  color: var(--ink-1);
   font-weight: 700;
-  border-bottom-color: var(--accent-vermilion, #e63312);
+  border-bottom-color: var(--accent-land);
 }
 
 .v5-stepper li.done {
-  color: var(--ink-1, #0b0b0c);
-  border-bottom-color: var(--border-ink, #0b0b0c);
+  color: var(--ink-1);
+  border-bottom-color: var(--border-ink);
 }
 
-.step-num { font-size: 11px; font-weight: 700; opacity: 0.7; }
-.v5-stepper li.active .step-num { color: var(--accent-vermilion, #e63312); opacity: 1; }
+.step-num { font-size: 12px; font-weight: 700; opacity: 0.7; }
+.v5-stepper li.active .step-num { color: var(--accent-land); opacity: 1; }
 
 .parser-grid {
   display: grid;
@@ -511,10 +511,11 @@ const handleCommit = async () => {
 }
 
 .swiss-pane {
-  background: var(--bg-surface, #ffffff);
-  border: 1px solid var(--border-hair, #e4e4df);
-  border-top: 1.5px solid var(--border-ink, #0b0b0c);
-  border-radius: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hair);
+  border-top: 1px solid var(--border-strong);
+  border-radius: var(--radius-bento);
+  overflow: hidden;
 }
 
 .pane-head {
@@ -522,15 +523,15 @@ const handleCommit = async () => {
   align-items: center;
   justify-content: space-between;
   padding: 14px 20px;
-  border-bottom: 1px solid var(--border-hair, #e4e4df);
+  border-bottom: 1px solid var(--border-hair);
 }
 
 .pane-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
-.pane-meta { font-size: 12px; color: var(--ink-3, #6b6b67); }
+.pane-meta { font-size: 12px; color: var(--ink-3); }
 
-.pane-tabs { display: inline-flex; border: 1px solid var(--border-hair, #e4e4df); }
-.pane-tabs button { border: 0; background: transparent; padding: 4px 12px; font-size: 12px; font-weight: 600; color: var(--ink-2, #4a4a48); cursor: pointer; }
-.pane-tabs button.active { background: var(--bg-ink, #0b0b0c); color: #ffffff; }
+.pane-tabs { display: inline-flex; padding: 2px; border-radius: 6px; background: rgba(22, 38, 63, .1); }
+.pane-tabs button { border: 0; border-radius: 4px; background: transparent; padding: 5px 14px; font-size: 12px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
+.pane-tabs button.active { background: var(--bg-ink); color: #ffffff; }
 
 .pane-body { padding: 18px 20px 20px; }
 .hint-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
@@ -544,8 +545,8 @@ const handleCommit = async () => {
   gap: 10px;
   padding: 10px 14px;
   margin-bottom: 12px;
-  background: #fafaf8;
-  border-left: 3px solid var(--accent-vermilion, #e63312);
+  background: var(--bg-rail);
+  border-radius: 8px;
   font-size: 13px;
   font-weight: 500;
 }
@@ -554,12 +555,12 @@ const handleCommit = async () => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent-vermilion, #e63312);
+  background: var(--accent-land);
   animation: pulseDot 1.1s ease-in-out infinite;
 }
 
 .source-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
-.dirty-note { font-size: 12px; color: var(--accent-amber, #b86b08); font-weight: 500; }
+.dirty-note { font-size: 12px; color: var(--accent-amber); font-weight: 500; }
 
 /* Super-rounded Bento Summary inside Output */
 .parse-bento-summary {
@@ -568,61 +569,63 @@ const handleCommit = async () => {
   gap: 12px;
   padding: 14px 20px;
   margin-bottom: 20px;
-  border-radius: var(--radius-bento, 26px);
-  background: var(--bg-ink, #0b0b0c);
+  border-radius: var(--radius-bento);
+  background: var(--accent-done);
   color: #ffffff;
 }
 
-.parse-bento-summary span { display: block; font-size: 11px; color: rgba(255, 255, 255, 0.65); }
+.parse-bento-summary span { display: block; font-size: 12px; color: rgba(255, 255, 255, .82); }
 .parse-bento-summary strong { font-size: 24px; font-weight: 700; }
 .parse-bento-summary .engine-val { font-size: 13px; font-weight: 600; }
 
-.section-block + .section-block { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border-hair, #e4e4df); }
-.section-block h3 { margin: 0 0 12px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink-2, #4a4a48); }
+.section-block + .section-block { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border-hair); }
+.section-block h3 { margin: 0 0 12px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink-2); }
 
-.agenda-block { padding: 14px 0; border-top: 1px solid var(--border-hair, #e4e4df); }
+.agenda-block { padding: 14px 0; border-top: 1px solid var(--border-hair); }
 .agenda-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
-.domain-tag { padding: 2px 8px; border: 1px solid var(--border-ink, #0b0b0c); font-size: 11px; font-weight: 600; }
-.agenda-desc { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-3, #6b6b67); line-height: 1.6; }
+.domain-tag { padding: 2px 8px; border-radius: 4px; background: rgba(22, 38, 63, .1); font-size: 12px; font-weight: 600; }
+.agenda-desc { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-3); line-height: 1.6; }
 
-.doc-block { margin-top: 10px; padding-left: 12px; border-left: 2px solid var(--border-ink, #0b0b0c); }
+.doc-block { margin-top: 10px; padding-left: 12px; border-left: 2px solid var(--border-strong); }
 .doc-top { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
-.doc-top small { margin-left: 6px; color: var(--ink-3, #6b6b67); font-weight: 500; }
+.doc-top small { margin-left: 6px; color: var(--ink-3); font-weight: 500; }
 
 .mini-add-btn {
   border: 1px solid var(--border-hair);
+  border-radius: 4px;
   background: transparent;
-  padding: 2px 8px;
-  font-size: 11.5px;
+  padding: 2px 10px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ink-1);
   cursor: pointer;
 }
 .mini-add-btn:hover { border-color: var(--border-ink); }
 
-.action-edit-row { display: grid; gap: 6px; padding: 8px 0; border-top: 1px dashed var(--border-hair, #e4e4df); }
+.action-edit-row { display: grid; gap: 6px; padding: 8px 0; border-top: 1px dashed var(--border-hair); }
 .action-title-line { display: flex; gap: 6px; align-items: center; }
 .mini-del-btn {
   width: 24px;
   height: 24px;
   border: 1px solid var(--border-hair);
+  border-radius: 8px;
   background: transparent;
   color: var(--ink-3);
   cursor: pointer;
   flex-shrink: 0;
 }
-.mini-del-btn:hover { color: var(--accent-vermilion); border-color: var(--accent-vermilion); }
+.mini-del-btn:hover { color: var(--accent-overdue); border-color: var(--accent-overdue); }
 
 .action-edit-meta :deep(.el-date-editor) { width: 100%; }
 
 .action-edit-meta { display: grid; grid-template-columns: 1fr 140px; gap: 8px; }
 
 .json-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.json-box { margin: 0; padding: 16px; max-height: 520px; overflow: auto; background: #fafaf8; border: 1px solid var(--border-hair, #e4e4df); font-size: 12px; line-height: 1.6; }
+.json-box { margin: 0; padding: 16px; max-height: 520px; overflow: auto; background: var(--bg-rail); border: 1px solid var(--border-hair); border-radius: 8px; font-size: 12px; line-height: 1.6; }
 
-.commit-bar { margin-top: 20px; padding-top: 16px; border-top: 1.5px solid var(--border-ink, #0b0b0c); display: flex; align-items: center; justify-content: flex-end; }
+.commit-bar { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-strong); display: flex; align-items: center; justify-content: flex-end; }
 .commit-done { width: 100%; display: flex; align-items: center; justify-content: space-between; font-size: 13.5px; }
-.go-trace { color: var(--accent-vermilion, #e63312); font-weight: 700; text-decoration: none; }
+.go-trace { color: var(--accent-land); font-weight: 700; text-decoration: none; }
 .go-trace:hover { text-decoration: underline; }
 
 @media (prefers-reduced-motion: reduce) {

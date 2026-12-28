@@ -19,19 +19,20 @@ export const INK = {
   popover: ink('bg-surface'),
   mat: ink('bg-surface'),
   hair: ink('border-hair'),
-  strong: '#cbcbc4',
+  strong: ink('border-strong'),
   primary: ink('ink-1'),
   secondary: ink('ink-2'),
   muted: ink('ink-3'),
   accent: ink('ink-1'),
-  red: ink('accent-vermilion'),
-  redTint: '#fdf0ec',
+  done: ink('accent-done'),
+  red: ink('accent-overdue'),
+  redTint: ink('risk-red-tint'),
   amber: ink('accent-amber')
 }
 
-// 炭黑、朱红、石墨三色之外不再加色相，同图多系列靠线型与标记区分，见 SERIES_MARKS。
-// 赭石只表示临期，不用作系列色。
-export const SERIES_PALETTE = ['#0B0B0C', '#E63312', '#6E6E6A', '#2E2E30']
+// 海蓝、林地绿、沙黄、墨色四色，同图多系列再靠线型与标记区分，见 SERIES_MARKS。
+// 土红只表示逾期与高风险，不用作系列色。
+export const SERIES_PALETTE = ['#2a4570', '#5b8cc4', '#8593a6', '#16263f']
 export const SERIES_MARKS = [
   { color: SERIES_PALETTE[0], line: 'solid', symbol: 'circle', hollow: false },
   { color: SERIES_PALETTE[1], line: 'solid', symbol: 'rect', hollow: false },
@@ -49,7 +50,7 @@ export const tooltipStyle = (extra = {}) => ({
   transitionDuration: 0,
   confine: true,
   textStyle: { color: INK.primary, fontSize: 12, fontFamily: FONT_SANS },
-  extraCssText: 'border-radius:14px;box-shadow:0 2px 6px rgba(11,11,12,.05),0 16px 40px rgba(11,11,12,.12);font-variant-numeric:tabular-nums;',
+  extraCssText: 'border-radius:10px;box-shadow:0 2px 6px rgba(16,28,48,.08),0 16px 40px rgba(16,28,48,.18);font-variant-numeric:tabular-nums;',
   ...extra
 })
 
@@ -87,45 +88,6 @@ export const axisLabel = (extra = {}) => ({ color: INK.muted, fontSize: 12, font
 export const axisLine = { show: true, lineStyle: { color: INK.strong, width: 1 } }
 
 export const gridLine = { show: true, lineStyle: { color: INK.hair, width: 1 } }
-
-// ---------- 世界地图 ----------
-// Equal Earth 等积投影（Šavrič、Patterson、Jenny，2018）：各国面积可比，
-// 高纬国家不会像经纬度直铺那样被横向拉宽。
-const A = [1.340264, -0.081106, 0.000893, 0.003796]
-const M = Math.sqrt(3) / 2
-const RAD = Math.PI / 180
-
-
-// 在宽 960、高 420 的坐标系中，统一投影国界、经纬线与主办国坐标。
-export const project = ([lng, lat]) => {
-  const t = Math.asin(M * Math.sin(lat * RAD))
-  const t2 = t * t
-  const t6 = t2 * t2 * t2
-  const y = t * (A[0] + A[1] * t2 + t6 * (A[2] + A[3] * t2))
-  const dy = A[0] + 3 * A[1] * t2 + t6 * (7 * A[2] + 9 * A[3] * t2)
-  return [480 + 165 * lng * RAD * Math.cos(t) / (M * dy), 233 - 165 * y]
-}
-
-const line = (points) => 'M' + points.map((p) => project(p).map((v) => v.toFixed(2)).join(',')).join('L')
-
-export const graticule = [
-  ...Array.from({ length: 25 }, (_, i) => line(Array.from({ length: 91 }, (_, j) => [(i - 12) * 20, 2 * j - 90]))),
-  ...Array.from({ length: 9 }, (_, i) => line([[-240, i * 20 - 80], [240, i * 20 - 80]]))
-].join('')
-
-// 离线地图只转换一次。网络错误不缓存，以便手动刷新后重试。
-let atlas
-export const loadAtlas = async () => {
-  if (atlas) return atlas
-  const response = await fetch('/geo/world.json')
-  if (!response.ok) throw new Error(`world.json ${response.status}`)
-  const { features } = await response.json()
-  atlas = features.map(({ properties, geometry }) => {
-    const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
-    return { name: properties.name, path: polygons.flat().map((ring) => line(ring) + 'Z').join('') }
-  })
-  return atlas
-}
 
 echarts.registerTheme('workspace', {
   color: SERIES_PALETTE,

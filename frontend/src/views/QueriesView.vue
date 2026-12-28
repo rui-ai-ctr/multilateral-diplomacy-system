@@ -2,7 +2,7 @@
   <section class="page" aria-labelledby="query-title">
     <header class="page-head v5-rise">
       <div>
-        <p class="page-kicker">09 / 数据库设计与核心查询</p>
+        <p class="page-kicker">数据库设计与核心查询</p>
         <h1 id="query-title">核心查询</h1>
       </div>
       <div class="tabs" role="tablist">
@@ -110,23 +110,23 @@ onMounted(async () => {
 
 <style scoped>
 .tabs button, .list button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.tabs { display: flex; padding: 3px; border-radius: var(--radius-pill); background: #ecece7; }
+.tabs { display: flex; padding: 3px; border-radius: var(--radius-pill); background: rgba(22, 38, 63, .1); }
 .tabs button { height: 32px; padding: 0 18px; border-radius: var(--radius-pill); color: var(--ink-2); font-size: 13px; font-weight: 600; }
 .tabs [aria-selected=true] { background: var(--bg-ink); color: #fff; }
-.engine { display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 12px 0; border-top: 2px solid var(--border-ink); border-bottom: 1px solid var(--border-hair); color: var(--ink-2); font-size: 13px; }
+.engine { display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 12px 0; border-top: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-hair); color: var(--ink-2); font-size: 13px; }
 .engine b { color: var(--ink-1); }
 .lab { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: clamp(24px, 3vw, 48px); align-items: start; }
-.list button { position: relative; display: grid; grid-template-columns: 30px 1fr; width: 100%; padding: 11px 8px 11px 12px; border-bottom: 1px solid var(--border-hair); text-align: left; }
+.list button { position: relative; border-radius: 8px; display: grid; grid-template-columns: 30px 1fr; width: 100%; padding: 11px 8px 11px 12px; border-bottom: 1px solid var(--border-hair); text-align: left; }
 .list span { color: var(--ink-3); font-size: 12px; line-height: 22px; }
 .list strong { font-size: 14px; line-height: 22px; }
 .list small { grid-column: 2; color: var(--ink-3); font-size: 12px; }
-.list button:hover { background: #fff; }
-.list [aria-current=true] { background: #fff; box-shadow: inset 3px 0 0 var(--accent-vermilion); }
+.list button:hover { background: var(--bg-hover); }
+.list [aria-current=true], .list [aria-current=true]:hover { background: var(--bg-subtle); }
 .panel { min-width: 0; }
 .panel h2 { font-size: 22px; font-weight: 700; }
 .panel header p { margin-top: 4px; color: var(--ink-2); line-height: 1.75; }
-.sql { max-height: 400px; overflow: auto; margin: 16px 0 14px; padding: 18px 22px; border-radius: 18px; background: var(--bg-ink); color: rgba(255, 255, 255, .84); font: 13px/1.75 Consolas, 'SFMono-Regular', 'Microsoft YaHei', monospace; }
-.sql b { color: #ff8a70; font-weight: 400; }
+.sql { max-height: 400px; overflow: auto; margin: 16px 0 14px; padding: 18px 22px; border-radius: var(--radius-bento); background: var(--bg-ink); color: rgba(255, 255, 255, .84); font: 13px/1.75 Consolas, 'SFMono-Regular', 'Microsoft YaHei', monospace; }
+.sql b { color: #a9bdd8; font-weight: 400; }
 .sql code { font-family: inherit; }
 .run { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .run .el-button + .el-button { margin: 0; }
@@ -134,7 +134,7 @@ onMounted(async () => {
 .result { max-height: 480px; margin-top: 14px; overflow: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th, td { padding: 9px 14px; border-bottom: 1px solid var(--border-hair); text-align: left; vertical-align: top; }
-th { position: sticky; top: 0; background: #fafaf8; color: var(--ink-3); font-weight: 600; white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--bg-rail); color: var(--ink-3); font-weight: 600; white-space: nowrap; }
 td { min-width: 5em; }
 td.num { white-space: nowrap; }
 .schema { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 28px; align-items: start; }
@@ -144,7 +144,7 @@ figcaption { display: flex; justify-content: space-between; margin-bottom: 8px; 
 figcaption a { font-weight: 400; font-size: 13px; }
 figure img { width: 100%; max-width: 1100px; margin: 0 auto; padding: 16px; }
 figure:first-child img { max-width: 720px; }
-.tables { margin: 0; padding: 0; border-top: 2px solid var(--border-ink); list-style: none; }
+.tables { margin: 0; padding: 0; border-top: 1px solid var(--border-strong); list-style: none; }
 .tables li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border-hair); font-size: 13px; }
 .tables code { font-family: Consolas, 'SFMono-Regular', monospace; }
 @media (max-width: 1000px) {

@@ -2,7 +2,7 @@
   <section class="page" aria-labelledby="china-title" :aria-busy="loading">
     <header class="page-head v5-rise">
       <div>
-        <p class="page-kicker">08 / 多边外交与全球治理</p>
+        <p class="page-kicker">多边外交与全球治理</p>
         <h1 id="china-title">中国方案</h1>
         <p class="page-lead">从人类命运共同体理念到四大全球倡议，中国持续为多边合作提供公共产品。本页把每项倡议与会议成果、落实行动逐一对应，看倡议写进了哪些文件，又落实到哪一步。</p>
       </div>
@@ -116,13 +116,13 @@ ul, ol, dl, dd { margin: 0; padding: 0; list-style: none; }
 .timeline { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--border-hair); }
 .timeline button { position: relative; display: grid; align-content: start; gap: 4px; padding: 18px 12px 16px 0; border-bottom: 1px solid var(--border-hair); }
 .timeline button + button { padding-left: 14px; }
-.timeline button::before { content: ''; position: absolute; top: -1px; left: 0; right: 0; height: 3px; background: var(--accent-vermilion); transform: scaleX(0); transform-origin: left; transition: transform var(--dur-base) var(--ease-out); }
+.timeline button::before { content: ''; position: absolute; top: -1px; left: 0; right: 0; height: 3px; background: var(--accent-land); transform: scaleX(0); transform-origin: left; transition: transform var(--dur-base) var(--ease-out); }
 .timeline [aria-selected=true]::before { transform: none; }
 .timeline time { color: var(--ink-3); font-size: 13px; }
 .timeline strong { font-size: 16px; line-height: 1.45; }
 .timeline span { color: var(--ink-3); font-size: 12px; }
 .timeline button:hover strong { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.timeline [aria-selected=true] time { color: var(--accent-vermilion); font-weight: 600; }
+.timeline [aria-selected=true] time { color: var(--accent-land); font-weight: 600; }
 .detail { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 20px clamp(28px, 4vw, 64px); padding: 26px 0 18px; }
 .idea h3 { font-size: 24px; font-weight: 700; line-height: 1.35; }
 .core { margin: 8px 0 16px; font-size: 16px; line-height: 1.8; color: var(--ink-2); }
@@ -133,10 +133,11 @@ dt { color: var(--ink-3); }
 .docs strong { font-size: 15px; font-weight: 600; }
 .docs p { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; color: var(--ink-2); font-size: 13px; }
 .relation { color: var(--ink-3); }
-.relation.explicit { color: color-mix(in srgb, var(--accent-vermilion) 86%, #000); font-weight: 600; }
+.relation.explicit { color: var(--accent-land); font-weight: 600; }
 .bar { display: flex; align-items: center; gap: 10px; font-size: 13px; }
-.bar > i, .partners li > i { flex: 1; height: 4px; background: var(--border-hair); }
-.bar i i, .partners i i { display: block; height: 100%; background: var(--ink-1); }
+.bar > i, .partners li > i { flex: 1; height: 8px; border-radius: 4px; background: var(--track); }
+.bar i i, .partners i i { display: block; height: 100%; border-radius: 4px; background: var(--accent-land); }
+.partners i i { background: var(--accent-done); }
 .bar b { width: 38px; text-align: right; }
 .bar.none { color: var(--ink-3); }
 .note { color: var(--ink-3); font-size: 12px; }
