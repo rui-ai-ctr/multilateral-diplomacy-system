@@ -60,6 +60,10 @@
             </div>
           </el-form-item>
 
+          <p v-if="searchError" class="search-error" role="alert">
+            {{ searchError }}。也可以点右上角“填入示例公报”，不联网演示。
+          </p>
+
           <div v-if="!parsedResult" class="quick-row">
             <span>点一下直接搜索</span>
             <button v-for="name in QUICK_SEARCHES" :key="name" type="button" :disabled="busy" @click="quickSearch(name)">{{ name }}</button>
@@ -304,6 +308,7 @@ const lastParsedText = ref('')
 const parsing = ref(false)
 const searchQuery = ref('')
 const searching = ref(false)
+const searchError = ref('')
 const sources = ref([])
 const pasteMode = ref(false)
 const showSource = computed(() => pasteMode.value || sources.value.length > 0)
@@ -422,6 +427,7 @@ const loadSample = (idx) => {
   rawText.value = SAMPLES[idx]
   sources.value = []
   pasteMode.value = true
+  searchError.value = ''
   mechanismHint.value = ''
   countryHint.value = ''
 }
@@ -449,10 +455,11 @@ const handleSearch = async () => {
     return
   }
   searching.value = true
+  searchError.value = ''
   elapsed.value = 0
   timer = setInterval(() => elapsed.value++, 1000)
   try {
-    const res = await http.post('/ai-parser/search', { query }, { timeout: 330000 })
+    const res = await http.post('/ai-parser/search', { query }, { timeout: 330000, silent: true })
     clearPreview()
     rawText.value = res.text
     sources.value = res.sources
@@ -460,8 +467,10 @@ const handleSearch = async () => {
     // 以搜到的实际会议为准，不用提示覆盖机制和东道国
     mechanismHint.value = ''
     countryHint.value = ''
-  } catch {
-    return // 错误提示由 http 拦截器统一处理
+  } catch (err) {
+    const detail = err.response?.data?.detail
+    searchError.value = typeof detail === 'string' ? detail : '搜索没有成功，请检查系统是否还在运行'
+    return
   } finally {
     clearInterval(timer)
     searching.value = false
@@ -640,6 +649,7 @@ const handleCommit = async () => {
 .engine-slot { grid-column: 1 / -1; }
 
 .search-row { display: flex; gap: 10px; width: 100%; }
+.search-error { margin: 0 0 16px; font-size: 13px; line-height: 1.6; color: var(--accent-overdue); }
 .quick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; font-size: 13px; color: var(--ink-3); }
 .quick-row button { padding: 6px 12px; border: 1px solid var(--border-hair); border-radius: var(--radius-sm); background: transparent; color: var(--ink-1); font: inherit; cursor: pointer; }
 .quick-row button:hover:not(:disabled) { border-color: var(--border-ink); }

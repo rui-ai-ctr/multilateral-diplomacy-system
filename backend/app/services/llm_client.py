@@ -5,6 +5,7 @@
 """
 import asyncio
 import json
+import logging
 import os
 import threading
 from dataclasses import dataclass
@@ -49,8 +50,10 @@ class LlmConfig:
         return f"DeepSeek {self.model}" if self.is_deepseek else f"大模型 {self.model}"
 
 
+logger = logging.getLogger("uvicorn.error")
 _lock = threading.Lock()
 _active: LlmConfig | None = None
+_use_proxy = True  # 先走系统代理；代理线路不通时改为直连，并记住能用的那条
 
 
 def _config_file() -> Path:
@@ -191,12 +194,21 @@ async def _chat(system: str, user: str, options: dict) -> dict:
 
 
 async def _request(config: LlmConfig, method: str, path: str, payload: dict | None = None, timeout: int = 60) -> dict:
-    try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=15)) as client:
-            response = await client.request(method, config.base_url.rstrip("/") + path, json=payload,
-                                            headers={"Authorization": f"Bearer {config.api_key}"})
-    except httpx.HTTPError:
-        raise LlmError("连不上模型服务，请检查网络或代理设置") from None
+    global _use_proxy
+    response = None
+    for via_proxy in (_use_proxy, not _use_proxy):
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=8), trust_env=via_proxy) as client:
+                response = await client.request(method, config.base_url.rstrip("/") + path, json=payload,
+                                                headers={"Authorization": f"Bearer {config.api_key}"})
+            _use_proxy = via_proxy
+            break
+        except httpx.ReadTimeout:
+            raise LlmError("模型服务长时间没有响应，请重试") from None
+        except httpx.HTTPError as exc:
+            logger.warning("连接模型服务失败（%s）：%s", "系统代理" if via_proxy else "直连", type(exc).__name__)
+    if response is None:
+        raise LlmError("连不上 DeepSeek，系统代理和直连都试过了。请检查网络，或在代理软件里换一个节点")
     if response.status_code != 200:
         raise LlmError(STATUS_MESSAGES.get(response.status_code, f"模型服务返回错误（HTTP {response.status_code}）"))
     try:

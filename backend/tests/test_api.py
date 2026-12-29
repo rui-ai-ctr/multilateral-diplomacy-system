@@ -11,6 +11,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO
 from pathlib import Path
+from unittest import mock
 
 _tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
 os.environ["DATABASE_URL"] = os.getenv("TEST_DATABASE_URL") or f"sqlite:///{Path(_tmp.name, 'test.db').as_posix()}"
@@ -302,6 +303,13 @@ class ApiTest(unittest.TestCase):
             self.assertIn("牵头机构", result["notice"])
             self.assertEqual(self.call("POST", "/ai-parser/commit", json=result["parsed"]).json()["action_count"], 1)
         self.assertEqual(fake.last["thinking"], {"type": "disabled"})
+
+        # 系统代理不通时自动改为直连
+        dead = {"HTTP_PROXY": "http://127.0.0.1:9", "http_proxy": "http://127.0.0.1:9", "NO_PROXY": "", "no_proxy": ""}
+        with mock.patch.dict(os.environ, dead), mock.patch.object(llm_client, "_use_proxy", True):
+            result = self.call("POST", "/ai-parser/parse", json={"raw_text": COMMUNIQUE}).json()
+            self.assertEqual(result["engine"], "DeepSeek deepseek-v4-pro")
+            self.assertFalse(llm_client._use_proxy)
 
         # 联网生成：返回正文与去重后的来源；没搜到或没有来源时报错
         found = self.call("POST", "/ai-parser/search", json={"query": "上合组织比什凯克峰会"}).json()
