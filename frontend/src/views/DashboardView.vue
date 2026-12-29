@@ -2,7 +2,7 @@
   <div class="overview" :aria-busy="loading">
     <section class="hero" aria-labelledby="overview-title">
       <div class="stage">
-        <EarthGlobe ref="globeRef" class="sphere" :home="[66, -7]" :markers="markers" :routes="showRoads ? SILK_ROADS : []" :selected="selected" :spin="spin" @select="showHost">
+        <EarthGlobe ref="globeRef" class="sphere" :home="[82, 0]" :markers="markers" :hosts="hosts" :routes="showRoads ? SILK_ROADS : []" :selected="selected" :spin="spin" @select="showHost">
           <template #detail="{ marker }">
             <strong class="d-title">{{ marker.city }}<small>{{ marker.country }}</small></strong>
             <dl class="d-list">
@@ -17,9 +17,8 @@
           </template>
         </EarthGlobe>
         <div class="roads" data-clear>
-          <button type="button" role="switch" :aria-checked="showRoads" @click="showRoads = !showRoads"><i></i>“一带一路”走向示意</button>
-          <p v-show="showRoads"><i class="land"></i>丝绸之路经济带</p>
-          <p v-show="showRoads"><i class="sea"></i>21世纪海上丝绸之路</p>
+          <button type="button" role="switch" :aria-checked="showRoads" title="实线为丝绸之路经济带，点线为21世纪海上丝绸之路" @click="showRoads = !showRoads"><i></i>“一带一路”走向示意</button>
+          <p><span><i class="many"></i>主办 2 场及以上</span><span><i></i>1 场</span></p>
         </div>
         <button type="button" class="spin" data-clear :aria-label="spin ? '暂停转动' : '继续转动'" :title="spin ? '暂停转动' : '继续转动'" @click="spin = !spin">
           <svg viewBox="0 0 14 14" aria-hidden="true"><path :d="spin ? 'M2.5 1.5h3v11h-3zM8.5 1.5h3v11h-3z' : 'M3 1.2 12.4 7 3 12.8z'" /></svg>
@@ -33,10 +32,6 @@
             <dd :class="k.tone"><router-link :to="k.to">{{ k.value }}</router-link></dd>
           </div>
         </dl>
-        <div class="years" role="group" aria-label="按年份查看">
-          <button type="button" :aria-pressed="!year" @click="setYear('')">全部</button>
-          <button v-for="y in years" :key="y" type="button" :aria-pressed="year === y" @click="setYear(y)">{{ y }}</button>
-        </div>
         <p v-if="failed" class="failed" role="alert">部分数据没有读取成功。<button type="button" class="link" @click="load">重新加载</button></p>
       </div>
     </section>
@@ -48,48 +43,41 @@
           <button type="button" class="link" @click="closeHost">返回</button>
         </header>
         <div class="columns">
-          <router-link v-if="focusAction" class="item" :to="traceOf(focusAction)">
-            <span class="state" :class="focusAction.state"><em v-if="focusAction.risk_level === 'red'">高风险</em>{{ daysText(focusAction) }}</span>
+          <router-link v-if="focusAction" class="item" :to="traceOf(focusAction)" :title="focusAction.title">
+            <span class="top"><em :class="focusAction.state">{{ daysText(focusAction) }}</em><b>{{ focusAction.percent }}%</b></span>
             <strong>{{ focusAction.title }}</strong>
-            <span class="foot">{{ mechanismOf(focusAction) }}<b>{{ focusAction.percent }}%</b></span>
           </router-link>
-          <router-link v-for="c in host.events.slice(0, focusAction ? 3 : 4)" :key="c.id" class="item" :to="`/trace/${c.id}`">
-            <span class="state">{{ c.start_date }}</span>
+          <router-link v-for="c in host.events.slice(0, focusAction ? 2 : 3)" :key="c.id" class="item" :to="`/trace/${c.id}`" :title="c.title">
+            <span class="top">{{ c.start_date }}<small>{{ c.doc_count }} 份成果，{{ c.action_count }} 项承诺</small></span>
             <strong>{{ c.title }}</strong>
-            <span class="foot">{{ c.doc_count }} 份成果，{{ c.action_count }} 项承诺</span>
           </router-link>
         </div>
       </div>
-      <template v-else>
-        <div class="urgent">
-          <h2>最急的四项</h2>
-          <div class="columns">
-            <router-link v-for="a in urgent" :key="a.id" class="item" :to="traceOf(a)" :title="a.title">
-              <span class="state" :class="a.state"><em>高风险</em>{{ daysText(a) }}</span>
-              <strong>{{ a.title }}</strong>
-              <span class="foot">{{ mechanismOf(a) }}<b>{{ a.percent }}%</b></span>
-            </router-link>
-            <p v-if="!urgent.length" class="note">{{ commitments ? '这一年没有高风险的承诺' : loading ? '正在读取…' : '暂时无法读取' }}</p>
-          </div>
-        </div>
-        <div v-if="plan.length" class="proposal">
-          <h2>中国方案写进了哪些成果</h2>
-          <router-link v-for="p in plan" :key="p.id" class="plan" to="/china" :title="`${p.name}：${p.count} 份成果文件`">
-            <span>{{ p.short }}</span><i><i :style="{ width: p.share + '%' }"></i></i><b>{{ p.count }}</b>
+      <div v-else class="urgent">
+        <h2>最急的三项</h2>
+        <div class="columns">
+          <router-link v-for="a in urgent" :key="a.id" class="item" :to="traceOf(a)" :title="a.title">
+            <span class="top"><em class="overdue">{{ daysText(a) }}</em><b>{{ a.percent }}%</b></span>
+            <strong>{{ a.title }}</strong>
           </router-link>
+          <p v-if="!urgent.length" class="note">{{ commitments ? '这一年没有高风险的承诺' : loading ? '正在读取…' : '暂时无法读取' }}</p>
         </div>
-      </template>
+      </div>
     </section>
 
     <section class="band" aria-labelledby="progress-title">
       <div class="band-inner">
         <header>
-          <h2 id="progress-title">{{ commitments ? `${scoped.length} 项承诺，按到期日排列` : '承诺进度' }}<small v-if="commitments">一根柱子是一项承诺，高度是进度</small></h2>
+          <h2 id="progress-title">{{ commitments ? `${scoped.length} 项承诺的进度` : '承诺进度' }}</h2>
           <ul v-if="commitments" class="tally">
             <li class="completed"><b>{{ count('completed') }}</b> 已完成</li>
             <li class="overdue"><b>{{ count('overdue') }}</b> 已逾期</li>
             <li class="ongoing"><b>{{ count('ongoing') }}</b> 推进中</li>
           </ul>
+          <select class="years" :value="year" aria-label="按年份查看" @change="setYear($event.target.value && Number($event.target.value))">
+            <option value="">全部年份</option>
+            <option v-for="y in years" :key="y" :value="y">{{ y }} 年</option>
+          </select>
         </header>
         <div ref="barsRef" class="bars" role="group" aria-label="各项承诺的进度，左右方向键切换"
           @mouseleave="hoverBar = null" @keydown="onBarKey">
@@ -105,9 +93,7 @@
           </p>
         </div>
         <div v-if="commitments?.length" class="axis">
-          <span>{{ monthText(commitments[0]) }}</span>
-          <span v-if="todayText" class="today" :class="{ flip: todayAt > 80 }" :style="{ left: todayAt + '%' }">今天　{{ todayText }}</span>
-          <span>{{ monthText(commitments.at(-1)) }}</span>
+          <span v-if="todayText" class="today" :class="{ flip: todayAt > 80 }" :style="{ left: todayAt + '%' }" :title="todayText">今天</span>
         </div>
       </div>
     </section>
@@ -129,12 +115,10 @@ const CITY = {
   深圳: [114.06, 22.54], 吉隆坡: [101.69, 3.14], 贝伦: [-48.5, -1.45], 安塔利亚: [30.71, 36.9], 布拉柴维尔: [15.27, -4.27],
   亚的斯亚贝巴: [38.75, 9.02], 曼彻斯特: [-2.24, 53.48], 比什凯克: [74.59, 42.87], 迈阿密: [-80.19, 25.76]
 }
-const SHORT = { 构建人类命运共同体: '人类命运共同体', 全球人工智能治理倡议: '人工智能治理' }
 
 const stats = shallowRef(null)
 const actions = shallowRef(null)
 const conferences = shallowRef(null)
-const china = shallowRef(null)
 const loading = ref(false)
 const failed = ref(false)
 const year = ref('')
@@ -143,7 +127,6 @@ const year = ref('')
 const years = computed(() => [...new Set((conferences.value || []).map((c) => c.year))].sort((a, b) => a - b))
 const byId = computed(() => new Map((conferences.value || []).map((c) => [c.id, c])))
 const meetings = computed(() => (conferences.value || []).filter((c) => !year.value || c.year === year.value))
-const mechanismOf = (a) => (byId.value.get(a.conference_id)?.mechanism_name || a.mechanism_code || '').replace(/(合作)?机制$/, '')
 
 // ---------- 承诺 ----------
 const clampPct = (n) => Math.min(100, Math.max(0, Number(n) || 0))
@@ -165,30 +148,19 @@ const average = computed(() => {
   const rows = scoped.value
   return rows.length ? Math.round(rows.reduce((sum, a) => sum + a.percent, 0) / rows.length) : 0
 })
-// 高风险（红色）的未完成承诺里，进度最低的四项
+// 高风险（红色）的未完成承诺里，进度最低的三项
 const urgent = computed(() => scoped.value
   .filter((a) => a.state !== 'completed' && a.risk_level === 'red')
-  .sort((a, b) => a.percent - b.percent || a.days_remaining - b.days_remaining).slice(0, 4))
+  .sort((a, b) => a.percent - b.percent || a.days_remaining - b.days_remaining).slice(0, 3))
 const traceOf = (a) => ({ path: `/trace/${a.conference_id}`, query: { actionId: a.id } })
 
 const kpis = computed(() => {
   const ready = conferences.value
-  const hosted = meetings.value.filter((c) => c.host_country_name === '中国').length
   return [
     { label: '场国际会议', value: ready ? meetings.value.length : '–', to: '/conferences' },
     { label: '承诺平均进度', value: commitments.value ? `${average.value}%` : '–', to: '/trace' },
-    { label: '项已经逾期', value: commitments.value ? count('overdue') : '–', to: '/audit-risk', tone: count('overdue') ? 'overdue' : '' },
-    { label: '场由中国主办', value: ready ? hosted : '–', to: '/china', tone: 'china' }
+    { label: '项已经逾期', value: commitments.value ? count('overdue') : '–', to: '/audit-risk', tone: count('overdue') ? 'overdue' : '' }
   ]
-})
-
-// ---------- 中国方案 ----------
-const plan = computed(() => {
-  const rows = [...(china.value?.initiatives || [])].sort((a, b) => b.doc_count - a.doc_count).slice(0, 5)
-  return rows.map((p) => ({
-    id: p.initiative_id, name: p.name, short: SHORT[p.name] || p.name, count: p.doc_count,
-    share: (p.doc_count / Math.max(1, rows[0].doc_count)) * 100
-  }))
 })
 
 // ---------- 时间轴。“今天”取服务端计算剩余天数时所用的日期，与列表里的天数始终一致 ----------
@@ -203,7 +175,6 @@ const todayAt = computed(() => {
   const rows = commitments.value || []
   return (rows.filter((a) => a.days_remaining < 0).length / Math.max(1, rows.length)) * 100
 })
-const monthText = (a) => `${a.due_date.slice(0, 4)} 年 ${Number(a.due_date.slice(5, 7))} 月`
 
 // ---------- 地球仪与主办城市 ----------
 const globeRef = ref(null)
@@ -214,13 +185,20 @@ const selected = ref('')
 const focusAction = shallowRef(null)
 const centre = computed(() => new Map((stats.value?.world_heatmap || []).map((h) => [h.name_zh, h])))
 const placeOf = (c) => CITY[c.host_city] || centre.value.get(c.host_country_name)?.coords.slice(0, 2).map(Number)
+// 各国主办场次，随年份筛选变化
+const hosted = computed(() => {
+  const map = new Map()
+  for (const c of meetings.value) map.set(c.host_country_name, (map.get(c.host_country_name) || 0) + 1)
+  return map
+})
+const hosts = computed(() => Object.fromEntries([...hosted.value].filter(([name]) => centre.value.has(name)).map(([name, n]) => [centre.value.get(name).iso_code, n])))
 const markers = computed(() => {
   const map = new Map()
   for (const c of meetings.value) {
     const at = placeOf(c)
     if (!at) continue
     const id = `${c.host_country_name}/${c.host_city}`
-    if (!map.has(id)) map.set(id, { id, city: c.host_city, country: c.host_country_name, at, china: c.host_country_name === '中国', count: 0, events: [] })
+    if (!map.has(id)) map.set(id, { id, city: c.host_city, country: c.host_country_name, at, major: hosted.value.get(c.host_country_name) > 1, count: 0, events: [] })
     const m = map.get(id)
     m.count++
     m.events.push(c)
@@ -288,14 +266,13 @@ const load = async () => {
   if (loading.value) return
   loading.value = true
   const results = await Promise.allSettled([
-    http.get('/analytics/dashboard'), http.get('/audit/risks'), http.get('/conferences'), http.get('/china/overview')
+    http.get('/analytics/dashboard'), http.get('/audit/risks'), http.get('/conferences')
   ])
   if (!alive) return
-  const [dash, risks, confs, plans] = results
+  const [dash, risks, confs] = results
   if (dash.status === 'fulfilled') stats.value = dash.value
   if (risks.status === 'fulfilled') actions.value = risks.value.items
   if (confs.status === 'fulfilled') conferences.value = confs.value
-  if (plans.status === 'fulfilled') china.value = plans.value
   failed.value = results.some((r) => r.status === 'rejected')
   loading.value = false
   // 先以零高度渲染一帧，细柱才会升起
@@ -307,9 +284,9 @@ onBeforeUnmount(() => (alive = false))
 </script>
 
 <style scoped>
-/* 上：主张与半露的地球；中：四项最急的承诺；下：全部承诺。各段只用一根细线分开 */
-.overview { display: flex; flex-direction: column; min-height: calc(100dvh - var(--mast-height)); line-height: 1.5; }
-.hero, .desk, .band-inner { width: 100%; max-width: calc(var(--page-width) + 2 * var(--page-gutter)); margin-inline: auto; padding-inline: var(--page-gutter); }
+/* 上：主张与半露的地球；中：三项最急的承诺；下：全部承诺。各段只用一根细线分开 */
+.overview { --edge: max(var(--page-gutter), calc((100vw - var(--page-width)) / 2)); display: flex; flex-direction: column; min-height: calc(100dvh - var(--mast-height)); line-height: 1.5; }
+.desk, .band-inner { width: 100%; max-width: calc(var(--page-width) + 2 * var(--page-gutter)); margin-inline: auto; padding-inline: var(--page-gutter); }
 button { padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 ul { margin: 0; padding: 0; list-style: none; }
 h2 { font-size: 18px; font-weight: 700; line-height: 1.5; }
@@ -319,9 +296,9 @@ h2 { font-size: 18px; font-weight: 700; line-height: 1.5; }
 .overdue { color: var(--accent-overdue); }
 
 /* ---------- 上 ---------- */
-.hero { position: relative; flex: 1 0 380px; display: flex; overflow: hidden; border-bottom: 1px solid var(--ink-1); }
+.hero { position: relative; flex: 1 0 380px; display: flex; padding-inline: var(--edge); overflow: hidden; border-bottom: 1px solid var(--ink-1); }
 /* 地球只露出上半，从右下方升起；下缘被横线裁齐 */
-.stage { --g: clamp(640px, (100dvh - 452px) * 2.12, 1180px); position: absolute; inset: 0 0 0 35%; overflow: hidden; }
+.stage { --g: clamp(640px, (100dvh - 385px) * 2, 1320px); position: absolute; inset: 0 0 0 35%; overflow: hidden; }
 .sphere { position: absolute; top: calc(var(--g) * -.018); left: 50%; width: var(--g); margin-left: calc(var(--g) * -.46); }
 .lead { position: relative; z-index: 1; width: min(100%, 560px); display: flex; flex-direction: column; justify-content: center; gap: clamp(18px, 3.8dvh, 38px); padding: 24px 0; pointer-events: none; }
 .lead a, .lead button { pointer-events: auto; }
@@ -331,24 +308,20 @@ h1 { font-size: clamp(42px, 4.1vw, 66px); font-weight: 900; line-height: 1.24; l
 .kpi dt { color: var(--ink-2); font-size: 16px; font-weight: 500; white-space: nowrap; }
 .kpi dd { margin: 0; font-size: 48px; font-weight: 700; line-height: 1.1; }
 .kpi a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
-.years { display: flex; flex-wrap: wrap; gap: 4px; }
-.years button { min-width: 56px; min-height: 42px; padding: 0 12px; border-radius: 2px; background: rgba(255, 255, 255, .86); color: var(--ink-2); font-size: 16px; font-weight: 600; transition: background-color var(--dur-fast); }
-.years button:hover { background: var(--bg-subtle); }
-.years [aria-pressed=true], .years [aria-pressed=true]:hover { background: var(--ink-1); color: #fff; }
-
 /* 路线图例，放在地球右上方的留白处 */
-.roads { position: absolute; top: 16px; right: var(--page-gutter); display: grid; gap: 2px; padding: 8px 14px 10px; border: 1px solid var(--border-hair); background: #fff; color: var(--ink-2); font-size: 14px; }
+.roads { position: absolute; top: 16px; right: var(--edge); padding: 8px 14px; border: 1px solid var(--border-hair); background: #fff; color: var(--ink-2); font-size: 14px; }
 .roads button { display: flex; align-items: center; gap: 10px; min-height: 32px; color: var(--ink-1); font-size: 15px; font-weight: 600; }
 .roads button i { position: relative; width: 34px; height: 18px; border-radius: 9px; background: #c3cad5; transition: background-color var(--dur-fast); }
 .roads button i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform var(--dur-fast); }
 .roads [aria-checked=true] i { background: #e87a00; }
 .roads [aria-checked=true] i::after { transform: translateX(16px); }
-.spin { position: absolute; right: var(--page-gutter); bottom: 14px; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--border-hair); border-radius: 50%; background: #fff; color: var(--ink-1); }
+.spin { position: absolute; right: var(--edge); bottom: 14px; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--border-hair); border-radius: 50%; background: #fff; color: var(--ink-1); }
 .spin:hover { border-color: var(--ink-1); }
 .spin svg { width: 14px; height: 14px; fill: currentColor; }
-.roads p { display: flex; align-items: center; gap: 10px; }
-.roads p i { width: 34px; height: 3px; background: #e87a00; box-shadow: 0 0 7px 1px #ffab3d; }
-.roads p .sea { background: repeating-linear-gradient(90deg, #e87a00 0 7px, transparent 7px 13px); box-shadow: none; filter: drop-shadow(0 0 3px #ff9d1c); }
+.roads p { display: flex; gap: 16px; margin-top: 7px; padding-top: 8px; border-top: 1px solid var(--border-hair); }
+.roads span { display: flex; align-items: center; gap: 8px; }
+.roads p i { width: 10px; height: 10px; border: 2.5px solid #111; border-radius: 50%; background: #fff; }
+.roads p .many { border: 0; background: #e0371c; }
 
 /* 悬停卡片 */
 .d-title { display: block; margin-bottom: 8px; font-size: 18px; }
@@ -360,34 +333,29 @@ h1 { font-size: clamp(42px, 4.1vw, 66px); font-weight: 900; line-height: 1.24; l
 .d-tip { margin-top: 6px; color: var(--ink-3); font-size: 13px; }
 
 /* ---------- 中 ---------- */
-.desk { display: flex; gap: 44px; padding-block: 18px 20px; }
+.desk { display: flex; gap: 44px; padding-block: 18px; }
 .urgent, .dossier { flex: 1; min-width: 0; }
-.columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 12px; }
-.item { display: flex; flex-direction: column; gap: 8px; min-height: 126px; padding: 0 20px; border-left: 1px solid var(--border-hair); }
+.columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 11px; }
+.item { min-width: 0; padding: 0 28px; border-left: 1px solid var(--border-hair); }
 .item:first-child { padding-left: 0; border-left: 0; }
-.state { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-size: 15px; font-weight: 600; }
-.state.overdue { color: var(--accent-overdue); }
-.state em { padding: 0 8px; border-radius: 2px; background: var(--accent-overdue); color: #fff; font-size: 13px; font-style: normal; line-height: 24px; }
-.item strong { display: -webkit-box; overflow: hidden; font-size: 16px; font-weight: 600; line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.item:last-child { padding-right: 0; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 26px; color: var(--ink-2); font-size: 15px; font-weight: 600; }
+.top em { padding: 0 8px; border-radius: 2px; background: var(--bg-subtle); color: var(--ink-1); font-size: 14px; font-style: normal; line-height: 24px; }
+.top em.overdue { background: var(--accent-overdue); color: #fff; }
+.top em.completed { background: var(--accent-done); color: #fff; }
+.top b { color: var(--ink-1); font-size: 20px; line-height: 1.2; }
+.top small { color: var(--ink-3); font-size: 14px; font-weight: 400; }
+.item strong { display: block; overflow: hidden; margin-top: 7px; font-size: 16px; font-weight: 600; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
 .item:hover strong { text-decoration: underline; text-underline-offset: 4px; }
-.foot { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: auto; color: var(--ink-3); font-size: 14px; }
-.foot b { color: var(--ink-1); font-size: 20px; line-height: 1.2; }
-.proposal { flex: 0 0 330px; padding-left: 28px; border-left: 1px solid var(--ink-1); }
-.proposal h2 { margin-bottom: 8px; }
-.plan { display: grid; grid-template-columns: 120px minmax(0, 1fr) 24px; align-items: center; gap: 10px; padding: 2.5px 0; font-size: 15px; line-height: 21px; }
-.plan i { display: block; height: 6px; background: var(--track); }
-.plan i i { background: var(--accent-done); }
-.plan b { text-align: right; }
-.plan:hover span { text-decoration: underline; text-underline-offset: 4px; }
-.dossier header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.dossier header { display: flex; height: 27px; align-items: baseline; justify-content: space-between; gap: 12px; }
 .dossier h2 { outline: none; }
 .dossier small { margin-left: 12px; color: var(--ink-3); font-size: 15px; font-weight: 400; }
 
 /* ---------- 下 ---------- */
 .band { background: var(--bg-band); }
 .band-inner { padding-block: 14px 18px; }
-.band header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; }
-.band h2 small { margin-left: 14px; color: var(--ink-3); font-size: 14px; font-weight: 400; }
+.band header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 26px; }
+.years { height: 34px; margin-left: auto; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 2px; background: #fff; color: var(--ink-1); font: inherit; font-size: 15px; cursor: pointer; }
 .tally { display: flex; flex-wrap: wrap; gap: 22px; color: var(--ink-2); font-size: 15px; }
 .tally li::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 8px; background: var(--accent-ongoing); }
 .tally .completed::before { background: var(--accent-done); }
@@ -405,14 +373,13 @@ h1 { font-size: clamp(42px, 4.1vw, 66px); font-weight: 900; line-height: 1.24; l
 .tip span { margin-right: 22px; color: var(--ink-3); font-size: 14px; }
 .tip span b { margin-left: 8px; color: var(--ink-1); font-size: 15px; }
 .tip span b.overdue { color: var(--accent-overdue); }
-.axis { position: relative; display: flex; justify-content: space-between; margin-top: 8px; color: var(--ink-3); font-size: 14px; }
-.today { position: absolute; top: -12px; padding: 12px 0 0 8px; border-left: 2px solid var(--ink-1); color: var(--ink-1); font-weight: 600; white-space: nowrap; }
+.axis { position: relative; height: 30px; font-size: 14px; }
+.today { position: absolute; top: -4px; padding: 12px 0 0 8px; border-left: 2px solid var(--ink-1); color: var(--ink-1); font-weight: 600; white-space: nowrap; }
 .today.flip { padding: 12px 8px 0 0; border-right: 2px solid var(--ink-1); border-left: 0; transform: translateX(-100%); }
 
 @media (max-width: 1180px) {
-  .stage { inset: 0 -12% 0 42%; }
-  .desk { flex-direction: column; gap: 22px; }
-  .proposal { flex: none; padding: 18px 0 0; border-top: 1px solid var(--ink-1); border-left: 0; }
+  .stage { left: 42%; }
+  .sphere { left: 62%; }
 }
 /* 笔记本常见的矮窗口 */
 @media (min-width: 1181px) and (max-height: 800px) {
@@ -420,22 +387,21 @@ h1 { font-size: clamp(42px, 4.1vw, 66px); font-weight: 900; line-height: 1.24; l
   .hero { flex-basis: 284px; }
   .lead { gap: 14px; padding: 8px 0; }
   .kpi dd { font-size: 40px; }
-  /* 矮屏上地球让到图例左边 */
-  .stage { --g: 640px; left: 32%; }
-  .sphere { left: auto; right: calc(var(--page-gutter) + 170px); margin-left: 0; }
   .desk { padding-block: 12px 12px; }
   .columns { margin-top: 8px; }
-  .item { min-height: 102px; gap: 4px; }
-  .plan { padding: 1px 0; }
   .band-inner { padding-block: 10px 12px; }
   .bars { height: 48px; margin-top: 8px; }
 }
 @media (max-width: 760px) {
   .hero { flex-direction: column-reverse; }
-  .stage { position: relative; inset: auto; height: 300px; --g: 560px; margin-inline: calc(var(--page-gutter) * -1); }
+  .hero { flex: none; }
+  .stage { position: relative; inset: auto; flex: none; height: 420px; --g: 560px; margin-inline: calc(var(--edge) * -1); }
+  /* 图例放在地球上方的空白里，不压住球面 */
+  .sphere { top: 100px; left: 50%; }
+  .roads { right: auto; left: var(--edge); }
   h1 { font-size: 34px; }
   .columns { grid-template-columns: 1fr; }
-  .item, .item:first-child { min-height: 0; padding: 14px 0; border-left: 0; border-top: 1px solid var(--border-hair); }
+  .item, .item:first-child, .item:last-child { padding: 14px 0; border-left: 0; border-top: 1px solid var(--border-hair); }
   .bars { gap: 2px; }
   .bar::before { inset: 0 -1px; }
 }

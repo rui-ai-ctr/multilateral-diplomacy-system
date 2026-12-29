@@ -5,7 +5,7 @@
       <h1 id="system-title">每一份会议承诺<br>都有人盯到底</h1>
       <p class="line">国际会议与外交活动管理系统</p>
       <!-- 只作陈列：不接收指针与焦点 -->
-      <div v-if="wide" class="showcase" inert aria-hidden="true"><EarthGlobe :home="[72, -4]" :routes="SILK_ROADS" :spin="spin" /></div>
+      <div v-if="wide" class="showcase" inert aria-hidden="true"><EarthGlobe :home="[72, -4]" :hosts="HOSTS" :routes="SILK_ROADS" :spin="spin" /></div>
     </section>
 
     <main class="desk">
@@ -43,6 +43,8 @@ import BrandMark from '@/components/BrandMark.vue'
 import EarthGlobe from '@/components/EarthGlobe.vue'
 import { SILK_ROADS } from '@/utils/silkRoads'
 
+// 登录前读不到会议数据，陈列用的地球按演示数据里的主办国上色
+const HOSTS = { CHN: 2, IND: 2, KAZ: 2, USA: 2, BRA: 2, ZAF: 2, RUS: 1, TUR: 1, AZE: 1, ARE: 1, ETH: 1, COG: 1, GBR: 1, KOR: 1, LAO: 1, MYS: 1, IDN: 1, PER: 1 }
 const spin = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const router = useRouter()

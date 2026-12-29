@@ -1,12 +1,12 @@
 <template>
-  <!-- 地图集式的平面地球：缓慢自转，可拖动，可被外框裁切；圆点为主办城市，实心标签为中国主办。只画海陆与经纬线，不含国界 -->
+  <!-- 地图集式的平面地球：缓慢自转，可拖动，可被外框裁切；主办过会议的国家涂深色，红点为主办 2 场及以上的国家。只填颜色，不画国界 -->
   <div ref="rootRef" class="earth" :class="{ dragging }" role="group" :aria-label="label"
     @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp" @pointerleave="over = false">
     <canvas ref="canvasRef" aria-hidden="true"></canvas>
     <div v-if="failed" class="plain" aria-hidden="true"></div>
     <canvas v-if="routes.length" ref="roadRef" aria-hidden="true"></canvas>
     <button v-for="m in markers" :key="m.id" :ref="(el) => setPin(m.id, el)" type="button" class="pin"
-      :class="{ china: m.china, on: selected === m.id }" :aria-pressed="selected === m.id"
+      :class="{ major: m.major, on: selected === m.id }" :aria-pressed="selected === m.id"
       :aria-label="`${m.city}，${m.country}主办 ${m.count} 场`" @click="emit('select', m)"
       @pointerenter="hover(m)" @pointerleave="hover(null)" @focus="reveal(m); hover(m)" @blur="hover(null)">
       <b class="leader"></b><i></i><span>{{ m.city }}</span>
@@ -18,13 +18,17 @@
 
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import earthUrl from '@/assets/earth/land.webp'
+import landUrl from '@/assets/earth/land.webp'
+import countryUrl from '@/assets/earth/countries.webp'
+import { COUNTRY_IDS } from '@/utils/countryIds'
 
 const props = defineProps({
-  /** [{ id, city, country, at: [经度, 纬度], china, count }] */
+  /** [{ id, city, country, at: [经度, 纬度], major, count }]，major 为该国主办 2 场及以上，常显城市名 */
   markers: { type: Array, default: () => [] },
+  /** 各国主办场次 { 三位国家代码: 场次 }，决定陆地深浅 */
+  hosts: { type: Object, default: () => ({}) },
   selected: { type: String, default: '' },
-  home: { type: Array, default: () => [72, 18] },
+  home: { type: Array, default: () => [82, 0] },
   /** 发光路线 [{ id, kind: 'land' | 'sea', points: [[经度, 纬度]] }] */
   routes: { type: Array, default: () => [] },
   /** 是否自转。指针停在球上、拖动或选中城市时自动停住 */
@@ -48,19 +52,20 @@ const moved = ref(false)
 let alive = true
 const view = { lng: props.home[0], lat: props.home[1] }
 
-// ---------- 球面：片元着色器逐像素做正射投影，再查该处是海是陆 ----------
+// ---------- 球面：片元着色器逐像素做正射投影，再查该处是海、陆还是主办国 ----------
 const VERT = 'attribute vec2 p;varying vec2 v;void main(){v=p;gl_Position=vec4(p,0.,1.);}'
 const FRAG = `#extension GL_OES_standard_derivatives : enable
 precision highp float;varying vec2 v;uniform sampler2D map;uniform vec2 eye;uniform float px;
 const float R=${(RADIUS * 2).toFixed(3)};const float PI=3.14159265;const float STEP=PI/12.;
-uniform vec3 SEA;uniform vec3 LAND;uniform vec3 GRID;uniform vec3 RIM;
-float line(float a){float d=abs(fract(a/STEP+.5)-.5)*STEP;return 1.-smoothstep(.4,1.4,d/max(fwidth(a),1e-5));}
+uniform vec3 SEA;uniform vec3 LAND;uniform vec3 HOST;uniform vec3 MAJOR;uniform vec3 GRID;uniform vec3 RIM;
+float line(float a){float d=abs(fract(a/STEP+.5)-.5)*STEP;return 1.-smoothstep(.3,1.3,d/max(fwidth(a),1e-5));}
 void main(){vec2 q=v/R;float r=length(q);float edge=clamp((1.-r)*R/px+.5,0.,1.);if(edge<=0.){gl_FragColor=vec4(0.);return;}
 float z=sqrt(max(0.,1.-r*r));float s=sin(eye.y),c=cos(eye.y);
 float lat=asin(clamp(z*s+q.y*c,-1.,1.));float turn=atan(q.x,z*c-q.y*s);float lng=eye.x+turn;
-float land=smoothstep(.36,.64,texture2D(map,vec2(fract(lng/(2.*PI)+.5),.5-lat/PI)).r);
+vec3 t=texture2D(map,vec2(fract(lng/(2.*PI)+.5),.5-lat/PI)).rgb;vec3 k=smoothstep(.36,.64,t);
 float grid=max(line(lat),line(lng)*step(abs(lat),1.32))*smoothstep(.05,.4,z);
-vec3 col=mix(mix(SEA,LAND,land),mix(GRID,LAND+.17,land),grid*.6);col=mix(col,RIM,pow(1.-z,2.2)*.62);
+vec3 col=mix(SEA,mix(mix(LAND,HOST,k.g),MAJOR,k.b),k.r);col=mix(col,GRID,grid*mix(.36,.1,k.g));
+float lit=dot(vec3(q,z),vec3(-.5,.34,.8));col*=mix(.8,1.,smoothstep(-.2,.52,lit));
 col=mix(col,RIM,smoothstep(2.2,.8,(1.-r)*R/px));gl_FragColor=vec4(col*edge,edge);}`
 
 let gl = null
@@ -86,36 +91,56 @@ const setup = () => {
   gl.enableVertexAttribArray(at)
   gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0)
   uniforms = { eye: gl.getUniformLocation(program, 'eye'), px: gl.getUniformLocation(program, 'px') }
-  for (const name of ['SEA', 'LAND', 'GRID', 'RIM']) uniforms[name] = gl.getUniformLocation(program, name)
+  for (const name of ['SEA', 'LAND', 'HOST', 'MAJOR', 'GRID', 'RIM']) uniforms[name] = gl.getUniformLocation(program, name)
   return true
 }
+// 纹理三个通道依次为：陆地、主办国、主办 2 场及以上。主办国随数据变化，变了就重新填色
+let ground = null // { width, height, land, country }
+const pixels = (image, width) => {
+  const canvas = Object.assign(document.createElement('canvas'), { width, height: width / 2 })
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.imageSmoothingEnabled = false // 国家编号不能插值
+  ctx.drawImage(image, 0, 0, width, width / 2)
+  return ctx.getImageData(0, 0, width, width / 2).data
+}
 const loadTexture = async () => {
-  const image = new Image()
-  image.src = earthUrl
-  await image.decode()
+  const [land, country] = [landUrl, countryUrl].map((src) => Object.assign(new Image(), { src }))
+  await Promise.all([land.decode(), country.decode()])
   if (!alive || !gl) return
-  const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE)
-  let source = image
-  if (image.naturalWidth > limit) {
-    source = Object.assign(document.createElement('canvas'), { width: limit, height: limit / 2 })
-    source.getContext('2d').drawImage(image, 0, 0, limit, limit / 2)
-  }
+  const width = Math.min(land.naturalWidth, gl.getParameter(gl.MAX_TEXTURE_SIZE))
+  ground = { width, height: width / 2, land: pixels(land, width), country: pixels(country, width) }
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source)
   // 不用多级纹理：经度 180° 处相邻像素坐标突变，会在球面上留下一条缝
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  paint()
+}
+const paint = () => {
+  if (!ground || !gl) return
+  const { width, height, land, country } = ground
+  const level = new Uint8Array(256)
+  for (const [iso, n] of Object.entries(props.hosts)) if (COUNTRY_IDS[iso]) level[COUNTRY_IDS[iso]] = Math.min(2, n)
+  const data = new Uint8Array(width * height * 4)
+  for (let i = 0; i < data.length; i += 4) {
+    const n = level[country[i]]
+    data[i] = land[i]
+    data[i + 1] = n > 0 ? 255 : 0
+    data[i + 2] = n > 1 ? 255 : 0
+    data[i + 3] = 255
+  }
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, data)
   ready = true
   draw()
 }
+watch(() => JSON.stringify(props.hosts), paint)
 
 // ---------- 城市标签 ----------
 const pins = new Map()
 const setPin = (id, el) => (el ? pins.set(id, el) : pins.delete(id))
-// 标签先试这一侧。欧亚大陆腹地的城市朝左标，把中国东部与东南亚的空间让出来
-const LEFT = new Set(['西安', '曼彻斯特', '长沙', '深圳', '庆州', '巴厘岛', '新德里', '阿斯塔纳', '喀山', '巴库', '迪拜', '亚的斯亚贝巴', '布拉柴维尔', '约翰内斯堡'])
+// 标签先试这一侧，其余城市朝右标
+const LEFT = new Set(['北京', '深圳', '新德里', '阿斯塔纳'])
 const place = (at) => {
   const l = (at[0] - view.lng) * RAD
   const p = at[1] * RAD
@@ -171,6 +196,8 @@ const layoutPins = (moving) => {
   const rank = (s) => (s.m.id === props.selected ? 2 : 0) + (['北京', '西安'].includes(s.m.city) ? 1 : 0) + (moving && slots.has(s.m.id) ? 0.5 : 0)
   const order = [...shown].sort((a, b) => rank(b) - rank(a) || b.m.count - a.m.count)
   for (const s of order) {
+    // 只主办过 1 场的国家不常显城市名，悬停或选中时才出现，也不占位置
+    const quiet = !s.m.major && s.m.id !== props.selected
     const first = LEFT.has(s.m.city) ? 1 : 0
     const box = ([flip, dy], slot) => {
       const left = (first ^ flip) === 1
@@ -185,14 +212,14 @@ const layoutPins = (moving) => {
     const kept = moving && free.find((b) => b.slot === slots.get(s.m.id))
     const spot = kept || free.sort((a, b) => a.over - b.over)[0]
     spot ? slots.set(s.m.id, spot.slot) : slots.delete(s.m.id)
-    s.el.classList.toggle('mute', !spot)
+    s.el.classList.toggle('mute', !spot || quiet)
     const use = spot || box([0, 0])
     s.el.classList.toggle('left', use.left)
     s.el.style.setProperty('--gap', use.gap + 'px')
     s.el.style.setProperty('--dy', use.dy + 'px')
     s.el.style.setProperty('--len', (use.dy ? Math.hypot(use.gap, use.dy) : 0) + 'px')
     s.el.style.setProperty('--turn', Math.atan2(use.dy, use.left ? -use.gap : use.gap) + 'rad')
-    if (spot) taken.push(spot)
+    if (spot && !quiet) taken.push(spot)
   }
   layoutDetail()
 }
@@ -236,7 +263,7 @@ const draw = (moving = false) => {
   gl.uniform1f(uniforms.px, 2 / canvas.width)
   // 海、陆、经纬线与边缘的颜色取自样式变量
   const css = getComputedStyle(rootRef.value)
-  for (const name of ['SEA', 'LAND', 'GRID', 'RIM']) {
+  for (const name of ['SEA', 'LAND', 'HOST', 'MAJOR', 'GRID', 'RIM']) {
     const hex = css.getPropertyValue('--globe-' + name.toLowerCase()).trim()
     gl.uniform3f(uniforms[name], ...[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255))
   }
@@ -269,7 +296,7 @@ const smooth = (points) => {
 }
 let roads = []
 watch(() => props.routes, (list) => {
-  roads = list.map((r) => ({ kind: r.kind, line: smooth(r.points) }))
+  roads = list.map((r) => ({ kind: r.kind, branch: r.branch, line: smooth(r.points) }))
   nextTick(() => { resize(); play() })
 }, { immediate: true })
 
@@ -292,6 +319,7 @@ const drawRoads = (track = true) => {
   const glow = css.getPropertyValue('--road-glow').trim()
   const core = { land: css.getPropertyValue('--road-land').trim(), sea: css.getPropertyValue('--road-sea').trim() }
   const spark = css.getPropertyValue('--road-spark').trim()
+  const clear = glow + '00'
   for (const road of roads) {
     const pts = road.line.map(project)
     if (track) for (let i = 0; i < pts.length; i += 2) if (pts[i][2] > 0.02) roadDots.push([pts[i][0] / k, pts[i][1] / k])
@@ -306,31 +334,80 @@ const drawRoads = (track = true) => {
         pen = true
       }
     }
-    // 由宽到窄叠出柔和的光晕，中间一道亮芯。海路用虚线，与陆路区分
-    trace(0, pts.length)
-    ctx.setLineDash([])
-    ctx.strokeStyle = glow
-    ctx.globalAlpha = 0.085
-    for (let w = 21; w > 4; w -= 2) { ctx.lineWidth = w * k; ctx.stroke() }
+    // 末端一段沿走向渐隐，像光散开，不会突然断掉
+    const end = pts.length - 1
+    const cut = end - Math.min(26, Math.round(end * 0.4))
+    const fade = (from, to, a = cut, b = end) => {
+      const g = ctx.createLinearGradient(pts[a][0], pts[a][1], pts[b][0], pts[b][1])
+      g.addColorStop(0, from); g.addColorStop(1, to)
+      return g
+    }
+    // 支线的柔光从主线上渐起，岔口才不会叠出一块亮斑
+    const rise = road.branch ? Math.min(14, cut) : 0
+    const parts = [[rise, cut, (c) => c], [cut, end, (c) => fade(c, c + '00')]]
+    if (rise) parts.unshift([0, rise, (c) => fade(c + '00', c, 0, rise)])
+    // 由宽到窄叠出一圈淡淡的柔光
+    ctx.lineCap = 'butt'
+    ctx.globalAlpha = 0.068
+    for (const [from, to, paintOf] of parts) {
+      trace(from, to)
+      ctx.strokeStyle = paintOf(glow)
+      for (let w = 17; w > 3; w -= 2) { ctx.lineWidth = w * k; ctx.stroke() }
+    }
     ctx.globalAlpha = 1
-    ctx.setLineDash(sea ? [7 * k, 6 * k] : [])
-    ctx.strokeStyle = core[road.kind]; ctx.lineWidth = 3.2 * k; ctx.stroke()
-    ctx.setLineDash([])
-    // 沿路移动的光点，拖一段渐隐的尾巴
-    const n = Math.max(1, Math.round(pts.length / 95))
-    for (let j = 0; j < n; j++) {
-      const head = Math.floor((((clock + j / n) % 1) * (pts.length + 20)))
-      for (let t = 5; t > 0; t--) {
-        trace(head - t * 4, head)
-        ctx.strokeStyle = spark; ctx.globalAlpha = 0.24; ctx.lineWidth = (3.4 + (5 - t) * 0.35) * k; ctx.stroke()
+    const color = core[road.kind]
+    if (sea) {
+      // 海路是细密的圆点，与陆路区分
+      ctx.lineCap = 'round'
+      ctx.setLineDash([0, 6.2 * k])
+      ctx.lineWidth = 2.6 * k
+      trace(0, cut); ctx.strokeStyle = color; ctx.stroke()
+      // 接着前一段的节奏继续点
+      let run = 0
+      for (let i = 1; i <= cut; i++) if (pts[i - 1][2] >= 0.02 && pts[i][2] >= 0.02) run += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
+      ctx.lineDashOffset = run
+      trace(cut, end); ctx.strokeStyle = fade(color, color + '00'); ctx.stroke()
+      ctx.lineDashOffset = 0
+      ctx.setLineDash([])
+    } else {
+      trace(0, cut); ctx.strokeStyle = color; ctx.lineWidth = 2.1 * k; ctx.stroke()
+      // 末端收细：把线画成一个渐窄的条形
+      if (pts[cut][2] > 0.02 && pts[end][2] > 0.02) {
+        const left = []
+        const right = []
+        for (let i = cut; i <= end; i++) {
+          const [a, b] = [pts[Math.max(cut, i - 1)], pts[Math.min(end, i + 1)]]
+          const [dx, dy] = [b[0] - a[0], b[1] - a[1]]
+          const half = (1.05 * k * (1 - 0.75 * (i - cut) / (end - cut))) / (Math.hypot(dx, dy) || 1)
+          left.push([pts[i][0] - dy * half, pts[i][1] + dx * half])
+          right.unshift([pts[i][0] + dy * half, pts[i][1] - dx * half])
+        }
+        ctx.beginPath()
+        left.concat(right).forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
+        ctx.fillStyle = fade(color, color + '00'); ctx.fill()
       }
-      ctx.globalAlpha = 1
+    }
+    // 沿路移动的光点：很小，后面拖一条由淡到亮的长尾巴
+    const n = Math.max(1, Math.round(pts.length / 130))
+    ctx.lineCap = 'round'
+    for (let j = 0; j < n; j++) {
+      const head = Math.floor(((clock + j / n) % 1) * (pts.length + 34))
+      const dim = clamp((end + 4 - head) / 26, 0, 1) // 走到末端时随路线一起淡出
+      ctx.strokeStyle = spark
+      ctx.lineWidth = 1.9 * k
+      for (let t = 8; t > 0; t--) {
+        if (head - t * 4 >= end) continue
+        trace(head - t * 4, head)
+        ctx.globalAlpha = 0.13 * Math.max(dim, 0.25); ctx.stroke()
+      }
+      ctx.globalAlpha = dim
       const tip = pts[head]
-      if (!tip || tip[2] < 0.02) continue
-      const halo = ctx.createRadialGradient(tip[0], tip[1], 0, tip[0], tip[1], 15 * k)
-      halo.addColorStop(0, spark); halo.addColorStop(0.22, glow); halo.addColorStop(1, 'rgba(255, 170, 40, 0)')
+      if (!tip || tip[2] < 0.02) { ctx.globalAlpha = 1; continue }
+      const halo = ctx.createRadialGradient(tip[0], tip[1], 0, tip[0], tip[1], 8 * k)
+      halo.addColorStop(0, spark); halo.addColorStop(0.2, core.land); halo.addColorStop(0.45, glow + '99'); halo.addColorStop(1, clear)
       ctx.fillStyle = halo
-      ctx.beginPath(); ctx.arc(tip[0], tip[1], 15 * k, 0, 7); ctx.fill()
+      ctx.beginPath(); ctx.arc(tip[0], tip[1], 8 * k, 0, 7); ctx.fill()
+      ctx.globalAlpha = 1
     }
   }
 }
@@ -360,7 +437,7 @@ let speed = 0 // 度/秒
 const spinBy = (dt, now) => {
   const hold = !props.spin || over || drag || busy || hovered.value || props.selected || now < rest
   // 路线所在的半球转得慢，看得清；转到太平洋和美洲一侧时快一些
-  const away = clamp((Math.abs(wrap(view.lng - 66)) - 50) / 50, 0, 1)
+  const away = clamp((Math.abs(wrap(view.lng - 82)) - 50) / 50, 0, 1)
   const goal = hold ? 0 : 2.6 + 6.4 * away * away * (3 - 2 * away)
   speed += (goal - speed) * (1 - Math.exp(-dt / (hold ? 140 : 700)))
   if (speed < 0.03) { speed = 0; return false }
@@ -488,20 +565,19 @@ defineExpose({ focus, reset })
 </script>
 
 <style scoped>
-.earth { --globe-sea: #f2f4f7; --globe-land: #5a6677; --globe-grid: #d9dee5; --globe-rim: #dfe4ea; --road-glow: #ffa21f; --road-land: #ffc354; --road-sea: #ef7d00; --road-spark: #fffbe6; position: relative; aspect-ratio: 1; cursor: grab; touch-action: pan-y; user-select: none; }
+.earth { --globe-sea: #ebece7; --globe-land: #fcfdf8; --globe-host: #38393b; --globe-major: #0d0d0d; --globe-grid: #d3d4cf; --globe-rim: #c9cac5; --road-glow: #ffb03a; --road-land: #f59a26; --road-sea: #f08a1c; --road-spark: #fff3cf; position: relative; aspect-ratio: 1; cursor: grab; touch-action: pan-y; user-select: none; }
 .earth.dragging { cursor: grabbing; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* 浏览器不支持 WebGL 时的退路 */
 .plain { position: absolute; inset: 4%; border: 1px solid #9eabbd; border-radius: 50%; background: #f1f3f6; }
 .pin { transition: opacity .3s; position: absolute; top: 0; left: 0; width: 0; height: 0; padding: 0; border: 0; background: none; color: #111c30; cursor: pointer; }
-.pin i { position: absolute; top: -5px; left: -5px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: #7c8ba3; box-shadow: 0 0 0 1px #111c30; transition: transform var(--dur-fast) var(--ease-out); }
-.pin i::after { content: ''; position: absolute; inset: -11px; }
+.pin i { position: absolute; top: -5px; left: -5px; width: 10px; height: 10px; border: 3px solid #111; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px rgba(17, 28, 48, .4); transition: transform var(--dur-fast) var(--ease-out); }
+.pin i::after { content: ''; position: absolute; inset: -12px; }
 .pin span { position: absolute; top: calc(var(--dy, 0px) - 13px); left: var(--gap, 12px); height: 26px; padding: 0 8px; border: 1px solid #c3cad5; border-radius: 2px; background: #fff; font-size: 14px; font-weight: 500; line-height: 24px; white-space: nowrap; }
 .pin span, .leader { transition: opacity .25s; }
 .pin.left span { right: var(--gap, 12px); left: auto; }
 .leader { position: absolute; top: -.5px; left: 0; width: var(--len, 0); height: 1px; background: #8794a8; transform: rotate(var(--turn, 0)); transform-origin: 0 50%; }
-.pin.china i { background: #111c30; }
-.pin.china span { border-color: #fff; background: #111c30; color: #fff; font-weight: 600; }
+.pin.major i { top: -4px; left: -4px; width: 8px; height: 8px; border: 0; background: #e0371c; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(17, 28, 48, .35); }
 .detail { position: absolute; top: 0; left: 0; z-index: 4; min-width: 216px; padding: 14px 16px; border: 1px solid #111c30; border-radius: 2px; background: #fff; color: var(--ink-1); box-shadow: 0 12px 32px rgba(17, 28, 48, .16); pointer-events: none; }
 .pin.back { opacity: 0; pointer-events: none; }
 .pin.mute span, .pin.mute .leader { opacity: 0; pointer-events: none; }
