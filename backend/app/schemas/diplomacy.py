@@ -255,6 +255,20 @@ class AiParsedConference(Payload):
     agendas: list[AiParsedAgenda] = Field(default_factory=list)
 
 
+class AiSearchRequest(Payload):
+    query: str = Field(min_length=2, max_length=300)
+
+
+class AiSearchSource(BaseModel):
+    title: str
+    url: str
+
+
+class AiSearchResponse(BaseModel):
+    text: str
+    sources: list[AiSearchSource]
+
+
 class LlmConfigUpdate(Payload):
     api_key: str = Field(default="", max_length=256)
     model: Literal["deepseek-flash", "deepseek-v4-pro"] = "deepseek-flash"

@@ -19,6 +19,7 @@ MAX_OUTPUT_TOKENS = 64000  # 给足输出额度，避免长公报的结果被截
 PARSE_TIMEOUT = 300
 
 STATUS_MESSAGES = {
+    400: "DeepSeek 拒绝了这次请求，可能是内容审核拦截或原文过长",
     401: "DeepSeek 不接受这个密钥，请检查是否复制完整，或已在平台上被删除",
     402: "DeepSeek 账户余额不足，请充值后再试",
     429: "请求太频繁，已达到 DeepSeek 的速率上限，请稍后再试",
@@ -131,11 +132,38 @@ def clear() -> dict:
 
 async def complete_json(system: str, user: str) -> dict:
     """要求模型返回 JSON 对象；输出不完整时报错，不返回残缺结果。"""
+    message = await _chat(system, user, {"response_format": {"type": "json_object"}})
+    try:
+        result = json.loads(message["content"])
+    except (TypeError, ValueError):
+        raise LlmError("模型返回的内容不是有效的结构化数据，请重试") from None
+    if not isinstance(result, dict):
+        raise LlmError("模型返回的内容不是有效的结构化数据，请重试")
+    return result
+
+
+async def search_web(system: str, query: str) -> tuple[str, list[dict]]:
+    """由 DeepSeek 联网搜索后作答，返回正文与来源。联网工具只支持文本输出，不能与 JSON 模式同用。"""
+    if not (current().api_key and current().is_deepseek):
+        raise LlmError("联网生成需要先在“引擎设置”中接入 DeepSeek")
+    message = await _chat(system, query, {"tools": [{"type": "deepseek_web_search"}]})
+    cited = message.get("annotations") or []
+    found = [source for step in message.get("server_tool_calls") or [] for call in step.get("calls") or []
+             for source in call.get("sources") or []]
+    sources: dict[str, dict] = {}
+    for item in [a.get("url_citation") or a for a in cited] or found:
+        url = str(item.get("url") or "")
+        if url.startswith(("https://", "http://")):
+            sources.setdefault(url, {"url": url, "title": str(item.get("title") or url)[:200]})
+    return str(message["content"] or "").strip(), list(sources.values())[:12]
+
+
+async def _chat(system: str, user: str, options: dict) -> dict:
     config = current()
     payload = {
         "model": config.model,
-        "response_format": {"type": "json_object"},
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        **options,
     }
     if config.is_deepseek:
         payload["max_tokens"] = MAX_OUTPUT_TOKENS
@@ -149,7 +177,8 @@ async def complete_json(system: str, user: str) -> dict:
         raise LlmError("模型超过 5 分钟没有完成，请缩短原文或稍后再试") from None
     try:
         choice = data["choices"][0]
-        finish, content = choice.get("finish_reason"), choice["message"]["content"]
+        finish, message = choice.get("finish_reason"), choice["message"]
+        message["content"]
     except (KeyError, IndexError, TypeError):
         raise LlmError("模型返回的数据格式不正确") from None
     if finish == "length":
@@ -158,13 +187,7 @@ async def complete_json(system: str, user: str) -> dict:
         raise LlmError("模型的内容审核拦截了这次输出")
     if finish not in ("stop", None):
         raise LlmError("模型没有完成这次输出，请重试")
-    try:
-        result = json.loads(content)
-    except (TypeError, ValueError):
-        raise LlmError("模型返回的内容不是有效的结构化数据，请重试") from None
-    if not isinstance(result, dict):
-        raise LlmError("模型返回的内容不是有效的结构化数据，请重试")
-    return result
+    return message
 
 
 async def _request(config: LlmConfig, method: str, path: str, payload: dict | None = None, timeout: int = 60) -> dict:
@@ -182,4 +205,6 @@ async def _request(config: LlmConfig, method: str, path: str, payload: dict | No
         data = None
     if not isinstance(data, dict):
         raise LlmError("模型服务返回的数据无法识别")
+    if data.get("error"):  # 联网生成中途失败时仍是 HTTP 200
+        raise LlmError("DeepSeek 没有完成这次生成，请重试")
     return data

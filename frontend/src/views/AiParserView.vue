@@ -15,7 +15,7 @@
             </el-dropdown-menu>
           </template>
         </el-dropdown>
-        <el-button v-if="parsedResult" :aria-expanded="showEngine" @click="showEngine = !showEngine">解析引擎</el-button>
+        <el-button :aria-expanded="showEngine" @click="showEngine = !showEngine">引擎设置</el-button>
         <el-button v-if="parsedResult" @click="clearPreview">清空预览</el-button>
       </div>
     </header>
@@ -30,7 +30,7 @@
 
     <div class="parser-grid" :class="{ expanded: Boolean(parsedResult) }">
       <EngineSettings
-        v-show="!parsedResult || showEngine"
+        v-show="showEngine"
         class="engine-slot anim-rise"
         style="--delay: 130ms"
         @change="engineConfig = $event"
@@ -44,6 +44,21 @@
         </div>
 
         <el-form label-position="top" class="pane-body" :disabled="busy">
+          <el-form-item label="联网生成：输入会议名称，由 DeepSeek 搜索资料并自动解析">
+            <div class="search-row">
+              <el-input
+                v-model="searchQuery"
+                maxlength="300"
+                clearable
+                placeholder="例如：2025年上合组织天津峰会"
+                @keydown.enter.prevent="handleSearch"
+              />
+              <el-button type="primary" :disabled="busy" :loading="searching" @click="handleSearch">
+                {{ searching ? '正在搜索…' : '联网生成' }}
+              </el-button>
+            </div>
+          </el-form-item>
+
           <div class="hint-row">
             <el-form-item label="机制提示（选填）">
               <el-select v-model="mechanismHint" clearable filterable :loading="mechLoading" placeholder="自动识别机制">
@@ -57,18 +72,27 @@
             </el-form-item>
           </div>
 
-          <el-form-item label="粘贴联合公报、峰会宣言或新闻通稿（至少 20 字）">
+          <el-form-item label="会议材料（联网生成后自动填入，也可以自己粘贴公报原文，至少 20 字）">
             <el-input
               v-model="rawText"
               type="textarea"
               :rows="parsedResult ? 16 : 12"
               class="source-textarea"
-              placeholder="在此粘贴外交公报全文，系统将提取会议元数据、核心议题、成果文件与落实行动。"
+              placeholder="已经有公报原文时，粘贴到这里，再点“解析公报”。"
             />
           </el-form-item>
 
+          <div v-if="sources.length" class="source-list">
+            <span>资料来源</span>
+            <a v-for="s in sources" :key="s.url" :href="s.url" target="_blank" rel="noopener noreferrer">{{ s.title }}</a>
+          </div>
+
           <Transition name="fade-slide">
-            <div v-if="parsing" class="parsing-indicator" role="status">
+            <div v-if="searching" class="parsing-indicator" role="status">
+              <span class="pulse-dot"></span>
+              <span>DeepSeek 正在联网搜索并整理资料，已用 {{ elapsed }} 秒</span>
+            </div>
+            <div v-else-if="parsing" class="parsing-indicator" role="status">
               <span class="pulse-dot"></span>
               <span>{{ engineConfig?.configured ? `${engineConfig.engine} 正在逐段解析，已用 ${elapsed} 秒，长公报可能需要几分钟` : '正在用内置规则生成结果…' }}</span>
             </div>
@@ -269,6 +293,9 @@ const countryHint = ref('')
 const rawText = ref('')
 const lastParsedText = ref('')
 const parsing = ref(false)
+const searchQuery = ref('')
+const searching = ref(false)
+const sources = ref([])
 const committing = ref(false)
 const engineUsed = ref('')
 const engineConfig = ref(null)
@@ -293,11 +320,11 @@ const workflowSteps = [
 const currentStep = computed(() => {
   if (commitResult.value) return 4
   if (parsedResult.value) return 3
-  if (parsing.value) return 2
+  if (parsing.value || searching.value) return 2
   return 1
 })
 
-const busy = computed(() => parsing.value || committing.value)
+const busy = computed(() => searching.value || parsing.value || committing.value)
 const sourceModified = computed(() => Boolean(parsedResult.value) && rawText.value !== lastParsedText.value)
 
 const extractedDocCount = computed(() =>
@@ -317,6 +344,7 @@ const clearPreview = () => {
   parseNotice.value = ''
   commitResult.value = null
   lastParsedText.value = ''
+  sources.value = []
   activeTab.value = 'visual'
 }
 
@@ -377,8 +405,44 @@ const SAMPLES = {
 const loadSample = (idx) => {
   if (busy.value) return
   rawText.value = SAMPLES[idx]
+  sources.value = []
   mechanismHint.value = ''
   countryHint.value = ''
+}
+
+const handleSearch = async () => {
+  if (busy.value) return
+  const query = searchQuery.value.trim()
+  if (query.length < 2) {
+    ElMessage.warning('请输入会议名称')
+    return
+  }
+  if (!engineConfig.value?.configured) {
+    showEngine.value = true
+    ElMessage.warning('联网生成需要先接入 DeepSeek，请填写密钥')
+    return
+  }
+  const mechanism = mechanisms.value.find((m) => m.code === mechanismHint.value)?.name
+  const country = countries.value.find((c) => c.iso_code === countryHint.value)?.name_zh
+  const hints = [mechanism && `机制：${mechanism}`, country && `东道国：${country}`].filter(Boolean).join('，')
+  searching.value = true
+  elapsed.value = 0
+  timer = setInterval(() => elapsed.value++, 1000)
+  try {
+    const res = await http.post('/ai-parser/search', { query: hints ? `${query}（${hints}）`.slice(0, 300) : query }, { timeout: 330000 })
+    clearPreview()
+    rawText.value = res.text
+    sources.value = res.sources
+    // 以搜到的实际会议为准，不再用提示覆盖机制和东道国
+    mechanismHint.value = ''
+    countryHint.value = ''
+  } catch {
+    return // 错误提示由 http 拦截器统一处理
+  } finally {
+    clearInterval(timer)
+    searching.value = false
+  }
+  await handleParse()
 }
 
 const handleParse = async () => {
@@ -540,7 +604,7 @@ const handleCommit = async () => {
 
 .parser-grid {
   display: grid;
-  grid-template-columns: minmax(0, 860px) minmax(300px, 400px);
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
@@ -549,8 +613,11 @@ const handleCommit = async () => {
   grid-template-columns: minmax(0, 10fr) minmax(0, 14fr);
 }
 
-.engine-slot { grid-column: 2; grid-row: 1; }
-.parser-grid.expanded .engine-slot { grid-column: 1 / -1; }
+.engine-slot { grid-column: 1 / -1; }
+
+.search-row { display: flex; gap: 10px; width: 100%; }
+.source-list { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 14px; font-size: 12.5px; line-height: 1.7; color: var(--ink-3); }
+.source-list a { color: var(--accent-ocean); overflow-wrap: anywhere; }
 
 .parse-notice {
   margin: 0 0 20px;
@@ -688,7 +755,6 @@ const handleCommit = async () => {
 
 @media (max-width: 1024px) {
   .parser-grid, .parser-grid.expanded { grid-template-columns: minmax(0, 1fr); }
-  .engine-slot { grid-column: 1; grid-row: auto; }
 }
 
 @media (max-width: 640px) {

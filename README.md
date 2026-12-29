@@ -45,7 +45,7 @@ Docker 用户执行 `docker compose up -d --build`，访问 <http://localhost:80
 
 ### 接入 DeepSeek（可选）
 
-用 admin 登录，在“公报解析”页的“解析引擎”中填写 [DeepSeek 密钥](https://platform.deepseek.com/api_keys)，点“验证并连接”。
+用 admin 登录，点“公报解析”页右上角的“引擎设置”，填写 [DeepSeek 密钥](https://platform.deepseek.com/api_keys)，点“验证并连接”。
 不填也能解析，此时由内置规则引擎直接生成结果；DeepSeek 调用失败时也会自动改用内置规则，并在页面写明原因。
 
 | 接口 | 作用 | 权限 |
@@ -53,6 +53,7 @@ Docker 用户执行 `docker compose up -d --build`，访问 <http://localhost:80
 | `GET /api/ai-parser/config` | 当前引擎、模型与密钥末 4 位 | 登录用户 |
 | `PUT /api/ai-parser/config` | 验证并保存密钥、模型、深度思考 | admin |
 | `DELETE /api/ai-parser/config` | 移除密钥，改用内置规则 | admin |
+| `POST /api/ai-parser/search` | 联网搜索会议，返回材料正文与来源（需接入 DeepSeek） | 登录用户 |
 | `POST /api/ai-parser/parse` | 解析公报 | 登录用户 |
 | `POST /api/ai-parser/commit` | 校对后入库 | admin、diplomat |
 

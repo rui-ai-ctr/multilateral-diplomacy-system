@@ -44,6 +44,7 @@ class FakeDeepSeek:
 
     def __init__(self):
         self.finish, self.status, self.last = "stop", 200, None
+        self.found, self.cited = COMMUNIQUE, True
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -61,6 +62,9 @@ class FakeDeepSeek:
             def do_POST(self):
                 fake.last = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 message = {"content": json.dumps(fake.REPLY, ensure_ascii=False)}
+                if "tools" in fake.last:
+                    cite = {"type": "url_citation", "url_citation": {"url": "https://example.org/a", "title": "官网"}}
+                    message = {"content": fake.found, "annotations": [cite, cite] if fake.cited else None}
                 self.reply(fake.status, {"choices": [{"finish_reason": fake.finish, "message": message}]})
 
             def log_message(self, *_args):
@@ -299,6 +303,15 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(self.call("POST", "/ai-parser/commit", json=result["parsed"]).json()["action_count"], 1)
         self.assertEqual(fake.last["thinking"], {"type": "disabled"})
 
+        # 联网生成：返回正文与去重后的来源；没搜到或没有来源时报错
+        found = self.call("POST", "/ai-parser/search", json={"query": "上合组织比什凯克峰会"}).json()
+        self.assertEqual((found["text"], len(found["sources"])), (COMMUNIQUE, 1))
+        self.assertNotIn("response_format", fake.last)
+        fake.cited = False
+        self.assertIn("来源", self.call("POST", "/ai-parser/search", 422, json={"query": "某会议"}).json()["detail"])
+        fake.found = "未找到"
+        self.assertIn("没有搜到", self.call("POST", "/ai-parser/search", 422, json={"query": "某会议"}).json()["detail"])
+
         # 输出被截断或服务出错时改用内置规则，并说明原因
         for finish, status, reason in (("length", 200, "不完整"), ("stop", 402, "余额不足")):
             fake.finish, fake.status = finish, status
@@ -307,6 +320,7 @@ class ApiTest(unittest.TestCase):
             self.assertIn(reason, result["notice"])
 
         self.assertFalse(self.call("DELETE", "/ai-parser/config").json()["configured"])
+        self.call("POST", "/ai-parser/search", 422, json={"query": "上合组织比什凯克峰会"})
 
     def test_word_briefing_for_every_conference(self):
         for conference in self.call("GET", "/conferences").json():
