@@ -15,6 +15,7 @@
             </el-dropdown-menu>
           </template>
         </el-dropdown>
+        <el-button v-if="parsedResult" :aria-expanded="showEngine" @click="showEngine = !showEngine">解析引擎</el-button>
         <el-button v-if="parsedResult" @click="clearPreview">清空预览</el-button>
       </div>
     </header>
@@ -28,6 +29,13 @@
     </ol>
 
     <div class="parser-grid" :class="{ expanded: Boolean(parsedResult) }">
+      <EngineSettings
+        v-show="!parsedResult || showEngine"
+        class="engine-slot anim-rise"
+        style="--delay: 130ms"
+        @change="engineConfig = $event"
+      />
+
       <!-- Sharp Swiss Editorial Source Input -->
       <section class="swiss-pane source-pane anim-rise" style="--delay: 90ms" aria-labelledby="input-title">
         <div class="pane-head">
@@ -62,13 +70,13 @@
           <Transition name="fade-slide">
             <div v-if="parsing" class="parsing-indicator" role="status">
               <span class="pulse-dot"></span>
-              <span>正在识别多边机制、议题结构与可量化落实行动…</span>
+              <span>{{ engineConfig?.configured ? `${engineConfig.engine} 正在逐段解析，已用 ${elapsed} 秒，长公报可能需要几分钟` : '正在用内置规则生成结果…' }}</span>
             </div>
           </Transition>
 
           <div class="source-foot">
             <span v-if="sourceModified" class="dirty-note">原文已修改，如需按新内容覆盖右侧校对请重新解析。</span>
-            <span v-else class="pane-meta">配置大模型后由模型解析，未配置时使用内置规则</span>
+            <span v-else class="pane-meta">{{ engineConfig?.configured ? `将由 ${engineConfig.engine} 解析` : '将由内置规则直接生成' }}</span>
             <el-button type="primary" :disabled="busy" :loading="parsing" @click="handleParse">
               {{ parsing ? '正在解析公报…' : parsedResult ? '重新解析' : '解析公报' }}
             </el-button>
@@ -108,6 +116,8 @@
               </div>
             </div>
 
+            <p v-if="parseNotice" class="parse-notice" role="status">{{ parseNotice }}</p>
+
             <template v-if="activeTab === 'visual'">
               <div class="section-block">
                 <h3>会议主信息</h3>
@@ -136,6 +146,17 @@
                   </el-form-item>
                   <el-form-item label="结束日期">
                     <el-date-picker v-model="parsedResult.end_date" type="date" value-format="YYYY-MM-DD" />
+                  </el-form-item>
+                  <el-form-item label="会议级别">
+                    <el-select v-model="parsedResult.level">
+                      <el-option v-for="(name, key) in CONFERENCE_LEVEL" :key="key" :label="name" :value="key" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item label="会议主题">
+                    <el-input v-model="parsedResult.theme" maxlength="255" placeholder="原文未写明可留空" />
+                  </el-form-item>
+                  <el-form-item label="会议摘要" class="full-span">
+                    <el-input v-model="parsedResult.summary" type="textarea" autosize />
                   </el-form-item>
                 </el-form>
               </div>
@@ -168,9 +189,13 @@
                         + 添加行动
                       </button>
                     </div>
+                    <p class="doc-meta">
+                      {{ DOC_TYPES[doc.doc_type] }} · {{ BINDING_LEVELS[doc.binding_level] }} · {{ doc.adopted_date }}
+                    </p>
+                    <p v-if="doc.summary && doc.summary !== ag.description" class="agenda-desc">{{ doc.summary }}</p>
                     <div v-for="(act, actIdx) in doc.actions || []" :key="act.code || actIdx" class="action-edit-row">
                       <div class="action-title-line">
-                        <el-input v-model="act.title" size="small" :disabled="busy || !!commitResult" placeholder="行动标题" />
+                        <el-input v-model="act.title" type="textarea" autosize resize="none" size="small" :disabled="busy || !!commitResult" placeholder="行动标题" />
                         <button
                           v-if="!commitResult"
                           type="button"
@@ -230,9 +255,11 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import http from '@/api/http'
+import EngineSettings from '@/components/EngineSettings.vue'
+import { BINDING_LEVELS, CONFERENCE_LEVEL, DOC_TYPES } from '@/utils/labels'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -244,6 +271,11 @@ const lastParsedText = ref('')
 const parsing = ref(false)
 const committing = ref(false)
 const engineUsed = ref('')
+const engineConfig = ref(null)
+const showEngine = ref(false)
+const parseNotice = ref('')
+const elapsed = ref(0)
+let timer = 0
 const parsedResult = ref(null)
 const commitResult = ref(null)
 const activeTab = ref('visual')
@@ -282,6 +314,7 @@ const liveJson = computed(() => (parsedResult.value ? JSON.stringify(parsedResul
 const clearPreview = () => {
   parsedResult.value = null
   engineUsed.value = ''
+  parseNotice.value = ''
   commitResult.value = null
   lastParsedText.value = ''
   activeTab.value = 'visual'
@@ -355,13 +388,16 @@ const handleParse = async () => {
     return
   }
   parsing.value = true
-  commitResult.value = null
+  elapsed.value = 0
+  timer = setInterval(() => elapsed.value++, 1000)
   try {
     const res = await http.post('/ai-parser/parse', {
       raw_text: rawText.value,
       mechanism_code: mechanismHint.value || null
-    })
+    }, { timeout: 330000 })
+    commitResult.value = null
     engineUsed.value = res.engine
+    parseNotice.value = res.notice
     lastParsedText.value = rawText.value
     parsedResult.value = {
       ...res.parsed,
@@ -372,9 +408,12 @@ const handleParse = async () => {
   } catch {
     // 错误提示由 http 拦截器统一处理
   } finally {
+    clearInterval(timer)
     parsing.value = false
   }
 }
+
+onUnmounted(() => clearInterval(timer))
 
 const validateParsed = () => {
   const p = parsedResult.value
@@ -501,7 +540,7 @@ const handleCommit = async () => {
 
 .parser-grid {
   display: grid;
-  grid-template-columns: minmax(0, 860px);
+  grid-template-columns: minmax(0, 860px) minmax(300px, 400px);
   gap: 20px;
   align-items: start;
 }
@@ -509,6 +548,21 @@ const handleCommit = async () => {
 .parser-grid.expanded {
   grid-template-columns: minmax(0, 10fr) minmax(0, 14fr);
 }
+
+.engine-slot { grid-column: 2; grid-row: 1; }
+.parser-grid.expanded .engine-slot { grid-column: 1 / -1; }
+
+.parse-notice {
+  margin: 0 0 20px;
+  padding: 10px 14px;
+  border: 1px solid var(--accent-amber);
+  border-radius: var(--radius-bento);
+  color: var(--accent-amber);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.doc-meta { margin: 0 0 6px; font-size: 12px; color: var(--ink-3); }
 
 .swiss-pane {
   background: var(--bg-surface);
@@ -633,7 +687,8 @@ const handleCommit = async () => {
 }
 
 @media (max-width: 1024px) {
-  .parser-grid.expanded { grid-template-columns: 1fr; }
+  .parser-grid, .parser-grid.expanded { grid-template-columns: minmax(0, 1fr); }
+  .engine-slot { grid-column: 1; grid-row: auto; }
 }
 
 @media (max-width: 640px) {

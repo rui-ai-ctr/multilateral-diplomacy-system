@@ -5,11 +5,30 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user, require_roles
 from app.models.entities import ActionItem, Agenda, Conference, ConferenceParticipant, Country, Mechanism, OutcomeDoc, User
-from app.schemas.diplomacy import AiParsedConference, AiParseRequest, AiParseResponse
+from app.schemas.diplomacy import AiParsedConference, AiParseRequest, AiParseResponse, LlmConfigUpdate
+from app.services import llm_client
 from app.services.ai_service import parse_communique
 from app.services.crud import log, organization_id
 
 router = APIRouter(prefix="/api/ai-parser", tags=["公报解析"])
+
+
+@router.get("/config", dependencies=[Depends(get_current_user)])
+def read_config():
+    return llm_client.public_view()
+
+
+@router.put("/config", dependencies=[Depends(require_roles("admin"))])
+async def update_config(payload: LlmConfigUpdate):
+    try:
+        return await llm_client.save(payload.api_key, payload.model, payload.thinking, payload.remember)
+    except llm_client.LlmError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@router.delete("/config", dependencies=[Depends(require_roles("admin"))])
+def delete_config():
+    return llm_client.clear()
 
 
 @router.post("/parse", response_model=AiParseResponse, dependencies=[Depends(get_current_user)])

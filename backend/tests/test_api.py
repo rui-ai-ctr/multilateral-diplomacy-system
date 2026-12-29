@@ -3,26 +3,76 @@
 在 backend 目录运行：python -m unittest -v
 默认使用临时 SQLite 库；设置环境变量 TEST_DATABASE_URL 后可对 MySQL 测试库运行（会写入数据）。
 """
+import json
 import os
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO
 from pathlib import Path
 
 _tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
 os.environ["DATABASE_URL"] = os.getenv("TEST_DATABASE_URL") or f"sqlite:///{Path(_tmp.name, 'test.db').as_posix()}"
 os.environ["LLM_API_KEY"] = ""
+os.environ["LLM_CONFIG_FILE"] = str(Path(_tmp.name, "deepseek.json"))
 
 from docx import Document  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from openpyxl import load_workbook  # noqa: E402
 
+from app.core.config import get_settings  # noqa: E402
 from app.main import app  # noqa: E402
+from app.services import llm_client  # noqa: E402
 
 COMMUNIQUE = """上海合作组织成员国元首理事会会议（比什凯克）
 2026年9月1日，上海合作组织成员国元首理事会会议在比什凯克举行，发表《上海合作组织二十五周年比什凯克宣言》。
 成员国将加强气候变化与生物多样性领域合作，落实2026至2031年联合行动计划。
 各方支持扩大贸易投资便利化，深化中小企业与供应链合作。"""
+
+
+class FakeDeepSeek:
+    """本机模拟的 DeepSeek 服务，测试不访问外网。"""
+
+    REPLY = {
+        "mechanism_code": "SCO", "title": "上合组织比什凯克峰会", "host_country_iso": "KGZ", "host_city": "比什凯克",
+        "start_date": "2026-09-01", "end_date": None, "level": "未知", "summary": "摘要",
+        "agendas": [{"title": "气候合作", "domain": "气候能源", "description": "要点", "outcome_docs": [
+            {"doc_no": "DOC-01", "title": "比什凯克宣言", "doc_type": "declaration", "summary": "承诺",
+             "actions": [{"title": "落实联合行动计划", "lead_agency": None, "due_date": None}]}]}],
+    }
+
+    def __init__(self):
+        self.finish, self.status, self.last = "stop", 200, None
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def reply(self, status, body):
+                data = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                ok = "wrong" not in self.headers["Authorization"]
+                self.reply(200 if ok else 401, {"is_available": True, "balance_infos": [{"currency": "CNY", "total_balance": "9.90"}]})
+
+            def do_POST(self):
+                fake.last = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                message = {"content": json.dumps(fake.REPLY, ensure_ascii=False)}
+                self.reply(fake.status, {"choices": [{"finish_reason": fake.finish, "message": message}]})
+
+            def log_message(self, *_args):
+                pass
+
+        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
 
 
 class ApiTest(unittest.TestCase):
@@ -212,6 +262,51 @@ class ApiTest(unittest.TestCase):
         self.call("POST", "/ai-parser/commit", 409, json=parsed)
         self.call("POST", "/ai-parser/commit", 422, json={**parsed, "code": "T-Y", "host_country_iso": "XXX"})
         self.assertFalse([c for c in self.call("GET", "/conferences").json() if c["code"] == "T-Y"])
+
+    def test_rule_engine_keeps_every_clause(self):
+        text = COMMUNIQUE + "\n各方将加强粮食安全合作。\n各方将深化反恐情报交流与安全合作。\n各方将扩大人工智能能力建设合作。"
+        parsed = self.call("POST", "/ai-parser/parse", json={"raw_text": text}).json()["parsed"]
+        titles = [a["title"] for g in parsed["agendas"] for d in g["outcome_docs"] for a in d["actions"]]
+        self.assertEqual(len(titles), 5)
+        self.assertEqual(len(set(titles)), 5)
+
+    def test_deepseek(self):
+        fake = FakeDeepSeek()
+        self.addCleanup(fake.close)
+        settings = get_settings()
+        original = settings.DEEPSEEK_BASE_URL
+        settings.DEEPSEEK_BASE_URL = fake.url
+        self.addCleanup(setattr, settings, "DEEPSEEK_BASE_URL", original)
+        self.addCleanup(llm_client.clear)
+        good = "sk-test-0123456789abcd"
+
+        # 权限、错误密钥不保存、密钥不回显
+        self.call("PUT", "/ai-parser/config", 403, "diplomat", json={"api_key": good})
+        self.assertIn("不接受", self.call("PUT", "/ai-parser/config", 422, json={"api_key": "sk-wrong-0123456789"}).json()["detail"])
+        self.assertFalse(self.call("GET", "/ai-parser/config").json()["configured"])
+        saved = self.call("PUT", "/ai-parser/config", json={"api_key": good, "remember": True})
+        self.assertNotIn(good, saved.text)
+        self.assertEqual((saved.json()["masked_key"], saved.json()["balance"]), ("sk-••••abcd", "9.90 CNY"))
+        self.assertTrue(Path(os.environ["LLM_CONFIG_FILE"]).exists())
+        self.call("PUT", "/ai-parser/config", json={"model": "deepseek-v4-pro"})  # 只换模型，不重填密钥
+        self.assertFalse(Path(os.environ["LLM_CONFIG_FILE"]).exists())
+
+        # 模型结果补齐占位后可以入库，两份不同公报的文号不冲突
+        for extra in ("甲", "乙"):
+            result = self.call("POST", "/ai-parser/parse", json={"raw_text": COMMUNIQUE + extra}).json()
+            self.assertEqual(result["engine"], "DeepSeek deepseek-v4-pro")
+            self.assertIn("牵头机构", result["notice"])
+            self.assertEqual(self.call("POST", "/ai-parser/commit", json=result["parsed"]).json()["action_count"], 1)
+        self.assertEqual(fake.last["thinking"], {"type": "disabled"})
+
+        # 输出被截断或服务出错时改用内置规则，并说明原因
+        for finish, status, reason in (("length", 200, "不完整"), ("stop", 402, "余额不足")):
+            fake.finish, fake.status = finish, status
+            result = self.call("POST", "/ai-parser/parse", json={"raw_text": COMMUNIQUE}).json()
+            self.assertEqual(result["engine"], "内置规则引擎")
+            self.assertIn(reason, result["notice"])
+
+        self.assertFalse(self.call("DELETE", "/ai-parser/config").json()["configured"])
 
     def test_word_briefing_for_every_conference(self):
         for conference in self.call("GET", "/conferences").json():

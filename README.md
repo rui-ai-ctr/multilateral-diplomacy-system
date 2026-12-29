@@ -36,12 +36,27 @@ Docker 用户执行 `docker compose up -d --build`，访问 <http://localhost:80
 | 概览 | 会议规模、承诺进度、自转可拖动的主办国地球仪与“一带一路”走向示意、最急的三项 |
 | 台账 | 会议增删改查、Excel 批量导入、Word 简报 |
 | 溯源 | 会议→议题→成果→行动四级维护，参会国管理，审计时间轴 |
-| 公报 | 粘贴公报自动拆解，人工校对后单事务入库 |
+| 公报 | 粘贴公报自动拆解（DeepSeek 或内置规则），人工校对后单事务入库 |
 | 机制 | 十个多边机制五维对比 |
 | 风险 | 红黄绿灯、巡检存储过程、预警处置、审计日志 |
 | 活动 | 外交活动日程，时间地点冲突校验 |
 | 中国方案 | 中国理念与全球倡议在多边成果中的落地情况 |
 | 查询 | 12 条核心 SQL 现场运行与执行计划，ER 图 |
+
+### 接入 DeepSeek（可选）
+
+用 admin 登录，在“公报解析”页的“解析引擎”中填写 [DeepSeek 密钥](https://platform.deepseek.com/api_keys)，点“验证并连接”。
+不填也能解析，此时由内置规则引擎直接生成结果；DeepSeek 调用失败时也会自动改用内置规则，并在页面写明原因。
+
+| 接口 | 作用 | 权限 |
+| :--- | :--- | :--- |
+| `GET /api/ai-parser/config` | 当前引擎、模型与密钥末 4 位 | 登录用户 |
+| `PUT /api/ai-parser/config` | 验证并保存密钥、模型、深度思考 | admin |
+| `DELETE /api/ai-parser/config` | 移除密钥，改用内置规则 | admin |
+| `POST /api/ai-parser/parse` | 解析公报 | 登录用户 |
+| `POST /api/ai-parser/commit` | 校对后入库 | admin、diplomat |
+
+勾选“记住密钥”会把密钥以未加密文件存到用户目录的 `.multilateral-diplomacy/deepseek.json`，不会进入项目文件夹。
 
 ## 目录
 

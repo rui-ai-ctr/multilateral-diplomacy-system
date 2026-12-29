@@ -24,9 +24,12 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 720
 
-    LLM_BASE_URL: str = "https://api.openai.com/v1"
+    # 公报解析：密钥一般在“公报解析”页面填写；也可写在 .env（兼容 OpenAI 格式的接口）
+    DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
+    LLM_BASE_URL: str = "https://api.deepseek.com"
     LLM_API_KEY: str = ""
-    LLM_MODEL: str = "gpt-4o-mini"
+    LLM_MODEL: str = "deepseek-flash"
+    LLM_CONFIG_FILE: str = ""  # 页面勾选“记住密钥”时的保存位置，默认在用户目录
 
     model_config = SettingsConfigDict(
         env_file=str(PROJECT_DIR / ".env"), env_file_encoding="utf-8", extra="ignore"

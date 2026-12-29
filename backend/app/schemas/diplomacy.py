@@ -210,7 +210,7 @@ class AlertHandle(Payload):
 
 # ---------- 公报解析 ----------
 class AiParseRequest(Payload):
-    raw_text: str = Field(min_length=20, max_length=20000)
+    raw_text: str = Field(min_length=20, max_length=60000)
     mechanism_code: str | None = None
 
 
@@ -255,6 +255,14 @@ class AiParsedConference(Payload):
     agendas: list[AiParsedAgenda] = Field(default_factory=list)
 
 
+class LlmConfigUpdate(Payload):
+    api_key: str = Field(default="", max_length=256)
+    model: Literal["deepseek-flash", "deepseek-v4-pro"] = "deepseek-flash"
+    thinking: bool = False
+    remember: bool = False
+
+
 class AiParseResponse(BaseModel):
     engine: str
+    notice: str = ""  # 需要用户知道的情况，如模型失败后改用内置规则
     parsed: AiParsedConference
