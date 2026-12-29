@@ -21,6 +21,11 @@
 也可以用 Navicat 依次运行 `db/init.sql`、`db/seed.sql`，再参照 `.env.example` 填写 `.env`。
 Docker 用户执行 `docker compose up -d --build`，访问 <http://localhost:8080>。
 
+### 公网部署
+
+在全新的 Debian 服务器上放行 80、443 端口，以 root 执行 `bash deploy/setup.sh`。脚本会安装 Docker、导入 MySQL 数据、
+生成随机密码并申请 HTTPS 证书。账号密码写在服务器的 `deploy/accounts.txt`，下面的演示密码在公网版上无效。
+
 ### 演示账号
 
 | 用户名 | 密码 | 权限 |

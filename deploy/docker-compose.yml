@@ -1,0 +1,64 @@
+# 公网部署用。与根目录的 docker-compose.yml 不同：只对外开放 80/443，密码全部随机生成（见 setup.sh）
+name: diplomacy
+
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?}
+      MYSQL_DATABASE: diplomacy_db
+      MYSQL_USER: diplomacy_user
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --log-bin-trust-function-creators=1
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ../db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+      - ../db/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+    healthcheck:
+      # 初始化阶段的临时实例不监听 TCP，用 127.0.0.1 才能等到数据导入完成
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -udiplomacy_user -p\"$$MYSQL_PASSWORD\" -e 'SELECT 1 FROM diplomacy_db.users LIMIT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  backend:
+    build:
+      context: ../backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql+pymysql://diplomacy_user:${MYSQL_PASSWORD:?}@db:3306/diplomacy_db?charset=utf8mb4
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?}
+      LLM_CONFIG_FILE: /data/deepseek.json  # 页面填写的 DeepSeek 密钥只存在这个数据卷里
+      TZ: Asia/Shanghai
+    volumes:
+      - ../db:/db:ro
+      - backend_data:/data
+
+  web:
+    build:
+      context: ../frontend
+      dockerfile: ../deploy/web.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+
+volumes:
+  mysql_data:
+  backend_data:
+  caddy_data:

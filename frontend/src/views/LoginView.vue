@@ -21,7 +21,7 @@
           <el-button class="submit" type="primary" native-type="submit" :loading="loading">登录系统</el-button>
         </el-form>
 
-        <div class="demo" role="group" aria-labelledby="demo-title">
+        <div v-if="!isPublic" class="demo" role="group" aria-labelledby="demo-title">
           <h3 id="demo-title">课程答辩演示账号</h3>
           <button v-for="r in demoRoles" :key="r.username" type="button" :aria-pressed="form.username === r.username" @click="fill(r.username, r.password)">
             <strong>{{ r.username }}</strong>
@@ -58,12 +58,15 @@ const rules = {
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 }
 
+// 公网部署时构建参数 VITE_PUBLIC_DEPLOY=1：不预填、不展示演示账号
+const isPublic = import.meta.env.VITE_PUBLIC_DEPLOY === '1'
+
 const form = reactive({
-  username: 'admin',
-  password: 'Admin@2026'
+  username: isPublic ? '' : 'admin',
+  password: isPublic ? '' : 'Admin@2026'
 })
 
-const demoRoles = [
+const demoRoles = isPublic ? [] : [
   { username: 'admin', password: 'Admin@2026', label: '管理员', hint: '全部权限' },
   { username: 'diplomat', password: 'Diplomat@2026', label: '外交官', hint: '可录入更新' },
   { username: 'analyst', password: 'Analyst@2026', label: '分析员', hint: '只读研判' }

@@ -41,3 +41,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# 公网部署时在服务器上生成的账号密码
+deploy/accounts.txt*
