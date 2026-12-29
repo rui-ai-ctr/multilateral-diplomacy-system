@@ -39,27 +39,33 @@
       <!-- Sharp Swiss Editorial Source Input -->
       <section class="swiss-pane source-pane anim-rise" style="--delay: 90ms" aria-labelledby="input-title">
         <div class="pane-head">
-          <h2 id="input-title">公报原文</h2>
-          <span class="pane-meta">{{ rawText.trim().length }} 字</span>
+          <h2 id="input-title">联网搜索会议</h2>
+          <span v-if="showSource" class="pane-meta">{{ rawText.trim().length }} 字</span>
         </div>
 
         <el-form label-position="top" class="pane-body" :disabled="busy">
-          <el-form-item label="联网生成：输入会议名称，由 DeepSeek 搜索资料并自动解析">
+          <el-form-item label="输入会议名称，由 DeepSeek 联网搜索并自动解析">
             <div class="search-row">
               <el-input
                 v-model="searchQuery"
                 maxlength="300"
                 clearable
-                placeholder="例如：2025年上合组织天津峰会"
+                size="large"
+                placeholder="例如：2026年上合组织比什凯克峰会"
                 @keydown.enter.prevent="handleSearch"
               />
-              <el-button type="primary" :disabled="busy" :loading="searching" @click="handleSearch">
-                {{ searching ? '正在搜索…' : '联网生成' }}
+              <el-button type="primary" size="large" :disabled="busy" :loading="searching" @click="handleSearch">
+                {{ searching ? '正在搜索…' : '搜索并解析' }}
               </el-button>
             </div>
           </el-form-item>
 
-          <div class="hint-row">
+          <div v-if="!parsedResult" class="quick-row">
+            <span>点一下直接搜索</span>
+            <button v-for="name in QUICK_SEARCHES" :key="name" type="button" :disabled="busy" @click="quickSearch(name)">{{ name }}</button>
+          </div>
+
+          <div v-if="pasteMode" class="hint-row">
             <el-form-item label="机制提示（选填）">
               <el-select v-model="mechanismHint" clearable filterable :loading="mechLoading" placeholder="自动识别机制">
                 <el-option v-for="m in mechanisms" :key="m.id" :label="`${m.code} · ${m.name}`" :value="m.code" />
@@ -72,13 +78,13 @@
             </el-form-item>
           </div>
 
-          <el-form-item label="会议材料（联网生成后自动填入，也可以自己粘贴公报原文，至少 20 字）">
+          <el-form-item v-if="showSource" :label="sources.length ? '搜到的资料（可以修改后重新解析）' : '公报原文（至少 20 字）'">
             <el-input
               v-model="rawText"
               type="textarea"
               :rows="parsedResult ? 16 : 12"
               class="source-textarea"
-              placeholder="已经有公报原文时，粘贴到这里，再点“解析公报”。"
+              placeholder="把公报全文粘贴到这里，再点“解析公报”。"
             />
           </el-form-item>
 
@@ -99,10 +105,13 @@
           </Transition>
 
           <div class="source-foot">
-            <span v-if="sourceModified" class="dirty-note">原文已修改，如需按新内容覆盖右侧校对请重新解析。</span>
-            <span v-else class="pane-meta">{{ engineConfig?.configured ? `将由 ${engineConfig.engine} 解析` : '将由内置规则直接生成' }}</span>
-            <el-button type="primary" :disabled="busy" :loading="parsing" @click="handleParse">
-              {{ parsing ? '正在解析公报…' : parsedResult ? '重新解析' : '解析公报' }}
+            <span v-if="showSource && sourceModified" class="dirty-note">原文已修改，如需按新内容覆盖右侧校对请重新解析。</span>
+            <button v-else-if="!sources.length" type="button" class="paste-toggle" :disabled="busy" @click="togglePaste">
+              {{ showSource ? '收起，改用联网搜索' : '已有公报原文？改为粘贴' }}
+            </button>
+            <span v-else></span>
+            <el-button v-if="showSource" :type="sources.length ? '' : 'primary'" :disabled="busy" :loading="parsing" @click="handleParse">
+              {{ parsing ? '正在解析…' : parsedResult ? '重新解析' : '解析公报' }}
             </el-button>
           </div>
         </el-form>
@@ -296,6 +305,11 @@ const parsing = ref(false)
 const searchQuery = ref('')
 const searching = ref(false)
 const sources = ref([])
+const pasteMode = ref(false)
+const showSource = computed(() => pasteMode.value || sources.value.length > 0)
+
+// 示例库中没有这两场会议，搜索后可以直接演示入库
+const QUICK_SEARCHES = ['2026年上合组织比什凯克峰会', '2026年二十国集团迈阿密峰会']
 const committing = ref(false)
 const engineUsed = ref('')
 const engineConfig = ref(null)
@@ -311,8 +325,8 @@ const countries = ref([])
 const mechLoading = ref(false)
 
 const workflowSteps = [
-  { id: 1, label: '输入公报原文' },
-  { id: 2, label: '语义提取结构' },
+  { id: 1, label: '输入会议名称' },
+  { id: 2, label: '联网搜索与提取' },
   { id: 3, label: '人工校对修订' },
   { id: 4, label: '正式入库溯源' }
 ]
@@ -344,6 +358,7 @@ const clearPreview = () => {
   parseNotice.value = ''
   commitResult.value = null
   lastParsedText.value = ''
+  if (!pasteMode.value) rawText.value = ''
   sources.value = []
   activeTab.value = 'visual'
 }
@@ -406,8 +421,19 @@ const loadSample = (idx) => {
   if (busy.value) return
   rawText.value = SAMPLES[idx]
   sources.value = []
+  pasteMode.value = true
   mechanismHint.value = ''
   countryHint.value = ''
+}
+
+const quickSearch = (name) => {
+  searchQuery.value = name
+  handleSearch()
+}
+
+const togglePaste = () => {
+  pasteMode.value = !pasteMode.value
+  if (!pasteMode.value) clearPreview()
 }
 
 const handleSearch = async () => {
@@ -422,18 +448,16 @@ const handleSearch = async () => {
     ElMessage.warning('联网生成需要先接入 DeepSeek，请填写密钥')
     return
   }
-  const mechanism = mechanisms.value.find((m) => m.code === mechanismHint.value)?.name
-  const country = countries.value.find((c) => c.iso_code === countryHint.value)?.name_zh
-  const hints = [mechanism && `机制：${mechanism}`, country && `东道国：${country}`].filter(Boolean).join('，')
   searching.value = true
   elapsed.value = 0
   timer = setInterval(() => elapsed.value++, 1000)
   try {
-    const res = await http.post('/ai-parser/search', { query: hints ? `${query}（${hints}）`.slice(0, 300) : query }, { timeout: 330000 })
+    const res = await http.post('/ai-parser/search', { query }, { timeout: 330000 })
     clearPreview()
     rawText.value = res.text
     sources.value = res.sources
-    // 以搜到的实际会议为准，不再用提示覆盖机制和东道国
+    pasteMode.value = false
+    // 以搜到的实际会议为准，不用提示覆盖机制和东道国
     mechanismHint.value = ''
     countryHint.value = ''
   } catch {
@@ -616,6 +640,11 @@ const handleCommit = async () => {
 .engine-slot { grid-column: 1 / -1; }
 
 .search-row { display: flex; gap: 10px; width: 100%; }
+.quick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; font-size: 13px; color: var(--ink-3); }
+.quick-row button { padding: 6px 12px; border: 1px solid var(--border-hair); border-radius: var(--radius-sm); background: transparent; color: var(--ink-1); font: inherit; cursor: pointer; }
+.quick-row button:hover:not(:disabled) { border-color: var(--border-ink); }
+.quick-row button:disabled { opacity: .5; cursor: default; }
+.paste-toggle { padding: 0; border: 0; background: none; color: var(--accent-ocean); font: inherit; font-size: 13px; cursor: pointer; }
 .source-list { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 14px; font-size: 12.5px; line-height: 1.7; color: var(--ink-3); }
 .source-list a { color: var(--accent-ocean); overflow-wrap: anywhere; }
 
